@@ -5,6 +5,8 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 data class MusicTrack(
     val id: String,
@@ -160,8 +162,8 @@ class MusicCatalog {
 
     suspend fun search(query: String): Pair<List<MusicTrack>, List<String>> =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            kotlinx.coroutines.coroutineScope {
-                val openverse = kotlinx.coroutines.async { runCatching { searchOpenverse(query) } }
+            coroutineScope {
+                val openverse = async { runCatching { searchOpenverse(query) } }
                 val archive = kotlinx.coroutines.async { runCatching { searchInternetArchive(query) } }
                 val commons = kotlinx.coroutines.async { runCatching { searchWikimediaCommons(query) } }
                 val results = mutableListOf<MusicTrack>()
