@@ -1269,59 +1269,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     "Found ${tracks.size} relevant open-license tracks across built-in and enabled extension sources."
                 }
-                for (track in tracks) {
-                    val card = LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(14, 14, 14, 12)
-                        background = roundedBackground(theme.surface, 18)
-                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                            bottomMargin = (10 * resources.displayMetrics.density).toInt()
-                        }
-                    }
-                    val title = TextView(this@MainActivity).apply {
-                        text = track.title
-                        textSize = 16f
-                        setTypeface(null, Typeface.BOLD)
-                        setTextColor(theme.text)
-                    }
-                    val details = TextView(this@MainActivity).apply {
-                        text = buildString {
-                            append(track.creator)
-                            if (track.album.isNotBlank()) append("\nAlbum: ${track.album}")
-                            if (track.language.isNotBlank()) append("\nLanguage: ${track.language}")
-                            append("\n${track.source}\nLicense: ${track.license}")
-                        }
-                        textSize = 12f
-                        setTextColor(theme.muted)
-                        setPadding(0, 3, 0, 4)
-                    }
-                    val actions = LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                    }
-                    val play = makeButton("PLAY", theme.accent, theme.background) {
-                        playTrack(track)
-                    }
-                    val source = makeButton("SOURCE", theme.surface, theme.text) {
-                        openExternalLink("Source", track.landingUrl)
-                    }
-                    val license = makeButton("LICENSE", theme.surface, theme.text) {
-                        openExternalLink("License", track.licenseUrl)
-                    }
-                    val add = makeButton("+ LIST", theme.surface, theme.text) { addTrackToPlaylist(track) }
-                    val lyrics = makeButton("LYRICS", theme.surface, theme.text) { showLyrics(track) }
-                    actions.addView(play, LinearLayout.LayoutParams(0, -2, 1f))
-                    actions.addView(source, LinearLayout.LayoutParams(0, -2, 1f))
-                    actions.addView(license, LinearLayout.LayoutParams(0, -2, 1f))
-                    actions.addView(add, LinearLayout.LayoutParams(0, -2, 1f))
-                    if (extensionStore.enabledLyricsProviders().isNotEmpty()) {
-                        actions.addView(lyrics, LinearLayout.LayoutParams(0, -2, 1f))
-                    }
-                    card.addView(title)
-                    card.addView(details)
-                    card.addView(actions)
-                    results.addView(card)
-                }
+                for (track in tracks) addTrackRow(results, track)
                 if (errors.isNotEmpty()) {
                     status.text = status.text.toString() + "\nSome sources unavailable: " + errors.joinToString(" · ")
                 }
