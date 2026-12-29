@@ -6,6 +6,7 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.async
 
 data class ExtensionLyrics(
     val text: String,
@@ -27,7 +28,7 @@ class ExtensionProviderRuntime {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             kotlinx.coroutines.coroutineScope {
                 val tasks = extensions.map { extension ->
-                    kotlinx.coroutines.async {
+                    async {
                         extension.name to runCatching { searchOne(query, extension) }
                     }
                 }
@@ -88,7 +89,11 @@ class ExtensionProviderRuntime {
                 source = extension.name,
                 license = license.take(100),
                 licenseUrl = licenseUrl,
-                landingUrl = landingUrl
+                landingUrl = landingUrl,
+                album = row.optString(field("album", "album")).take(180),
+                language = row.optString(field("language", "language")).take(40),
+                searchAliases = row.optString(field("searchAliases", "aliases")).take(500),
+                tags = row.optString(field("tags", "tags")).take(500)
             )
         }
         return output
@@ -124,10 +129,11 @@ class ExtensionProviderRuntime {
 
     private fun isReusableLicense(value: String): Boolean {
         val normalized = value.lowercase().replace('_', '-').replace(" ", "")
+        if (normalized.contains("nc") || normalized.contains("nd")) return false
         return normalized.contains("cc-by-sa") || normalized.contains("ccby-sa") ||
             normalized.contains("cc-by") || normalized.contains("ccby") ||
-            normalized.contains("cc0") || normalized.contains("publicdomain") ||
-            normalized.contains("public domain")
+            normalized.contains("cc0") || normalized.contains("pdm") ||
+            normalized.contains("publicdomain") || normalized.contains("public domain")
     }
 
     private fun isHttps(value: String): Boolean {
