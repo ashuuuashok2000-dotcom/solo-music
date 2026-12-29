@@ -553,20 +553,28 @@ class MainActivity : AppCompatActivity() {
     private fun renderPlayerTab() {
         val track = currentTrack
         val page = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(8), dp(5), dp(8), dp(10))
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(10), dp(12), dp(14))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF83C9E8.toInt(), 0xFF1764C8.toInt(), 0xFF071B68.toInt(), 0xFFB6DCEB.toInt()))
         }
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(16))
+        }
         top.addView(TextView(this).apply {
-            text = "⌄"; textSize = 28f; setTextColor(theme.text); setPadding(dp(8), 0, dp(18), 0)
+            text = "⌄"; textSize = 28f; setTextColor(0xFFFFFFFF.toInt())
+            setPadding(dp(8), 0, dp(18), 0)
             setOnClickListener { currentTab = playerOriginTab; buildUi() }
         })
         top.addView(TextView(this).apply {
-            text = "NOW PLAYING"; textSize = 10f; letterSpacing = 0.12f
-            setTypeface(null, Typeface.BOLD); setTextColor(theme.muted)
+            text = "NOW PLAYING"; textSize = 10f; letterSpacing = 0.16f
+            setTypeface(null, Typeface.BOLD); setTextColor(0xEEFFFFFF.toInt())
         }, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(TextView(this).apply {
-            text = "⋮"; textSize = 23f; setTextColor(theme.text)
+            text = "⋮"; textSize = 23f; setTextColor(0xFFFFFFFF.toInt())
+            setPadding(dp(10), 0, dp(8), 0)
             setOnClickListener {
                 track?.let { selected ->
                     AlertDialog.Builder(this@MainActivity)
@@ -582,84 +590,148 @@ class MainActivity : AppCompatActivity() {
             }
         })
         page.addView(top)
-        page.addView(TextView(this).apply {
-            text = "♫"; textSize = 92f; gravity = Gravity.CENTER
-            setTextColor(0xFFFFFFFF.toInt())
+
+        val glassCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(18))
+            background = liquidGlassBackground()
+            elevation = dp(12).toFloat()
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                leftMargin = dp(2); rightMargin = dp(2)
+            }
+        }
+        val trackHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        trackHeader.addView(TextView(this).apply {
+            text = "S"; textSize = 43f; gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD); setTextColor(0xFF0B2864.toInt())
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(theme.accent, 0xFF29243D.toInt(), 0xFF171923.toInt())).apply { cornerRadius = dp(20).toFloat() }
-        }, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(18); bottomMargin = dp(20) })
-        page.addView(TextView(this).apply {
+                intArrayOf(0xFFF8FFFFFF.toInt(), 0xFF9EC9F2.toInt())).apply {
+                cornerRadius = dp(18).toFloat(); setStroke(dp(1), 0xBFFFFFFF.toInt())
+            }
+            elevation = dp(4).toFloat()
+        }, LinearLayout.LayoutParams(dp(76), dp(76)))
+        val details = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0)
+        }
+        details.addView(TextView(this).apply {
             text = track?.title ?: player?.currentMediaItem?.mediaMetadata?.title?.toString() ?: "Nothing playing"
-            textSize = 20f; setTypeface(null, Typeface.BOLD); setTextColor(theme.text); gravity = Gravity.CENTER; maxLines = 2
+            textSize = 19f; setTypeface(null, Typeface.BOLD)
+            setTextColor(0xFFFFFFFF.toInt()); maxLines = 2
         })
-        page.addView(TextView(this).apply {
+        details.addView(TextView(this).apply {
             text = track?.creator ?: player?.currentMediaItem?.mediaMetadata?.artist?.toString() ?: "Choose a track"
-            textSize = 13f; setTextColor(theme.muted); gravity = Gravity.CENTER; setPadding(0, dp(5), 0, dp(12))
+            textSize = 14f; setTextColor(0xE8FFFFFF.toInt())
+            maxLines = 1; setPadding(0, dp(5), 0, 0)
         })
+        trackHeader.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+        glassCard.addView(trackHeader)
+
         val seek = SeekBar(this).apply {
             max = (player?.duration ?: 0L).coerceAtLeast(1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             progress = (player?.currentPosition ?: 0L).coerceAtLeast(0L).coerceAtMost(max.toLong()).toInt()
-            progressTintList = ColorStateList.valueOf(theme.accent)
-            thumbTintList = ColorStateList.valueOf(theme.accent)
+            progressTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
+            thumbTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
+            progressBackgroundTintList = ColorStateList.valueOf(0x66FFFFFF)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {}
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
-                override fun onStopTrackingTouch(seekBar: SeekBar?) { seekBar?.let { player?.seekTo(it.progress.toLong()) } }
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    seekBar?.let { player?.seekTo(it.progress.toLong()) }
+                }
             })
         }
-        page.addView(seek, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(2); rightMargin = dp(2) })
+        glassCard.addView(seek, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(18); leftMargin = dp(-5); rightMargin = dp(-5)
+        })
         val times = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         times.addView(TextView(this).apply {
-            text = formatTime(player?.currentPosition ?: 0L); textSize = 10f; setTextColor(theme.muted)
+            text = formatTime(player?.currentPosition ?: 0L)
+            textSize = 11f; setTextColor(0xF5FFFFFF.toInt())
         }, LinearLayout.LayoutParams(0, -2, 1f))
         times.addView(TextView(this).apply {
-            text = if ((player?.duration ?: 0L) > 0L) formatTime(player?.duration ?: 0L) else "--:--"
-            textSize = 10f; setTextColor(theme.muted); gravity = Gravity.END
+            text = if ((player?.duration ?: 0L) > 0L) "-" + formatTime((player?.duration ?: 0L) - (player?.currentPosition ?: 0L)) else "--:--"
+            textSize = 11f; setTextColor(0xF5FFFFFF.toInt()); gravity = Gravity.END
         })
-        page.addView(times)
+        glassCard.addView(times)
+
         val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(13), 0, dp(8))
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, dp(2))
         }
-        controls.addView(TextView(this).apply {
-            text = "⇄"; textSize = 22f; setTextColor(if (shuffleEnabled) theme.accent else theme.muted)
-            setPadding(dp(7), dp(8), dp(7), dp(8))
-            setOnClickListener { shuffleEnabled = !shuffleEnabled; player?.shuffleModeEnabled = shuffleEnabled; openNowPlaying() }
-        })
-        controls.addView(TextView(this).apply {
-            text = "|◀"; textSize = 23f; setTextColor(theme.text); setPadding(dp(10), dp(8), dp(10), dp(8))
-            setOnClickListener { player?.seekToPreviousMediaItem() }
-        })
-        controls.addView(TextView(this).apply {
-            text = if (player?.isPlaying == true) "Ⅱ" else "▶"; textSize = 30f
-            gravity = Gravity.CENTER; setTextColor(theme.background)
-            background = roundedBackground(theme.accent, 28); setPadding(dp(14), dp(8), dp(14), dp(8))
-            setOnClickListener { player?.let { p -> if (p.isPlaying) p.pause() else p.play() }; openNowPlaying() }
-        })
-        controls.addView(TextView(this).apply {
-            text = "▶|"; textSize = 23f; setTextColor(theme.text); setPadding(dp(10), dp(8), dp(10), dp(8))
-            setOnClickListener { player?.seekToNextMediaItem() }
-        })
-        controls.addView(TextView(this).apply {
-            text = if (repeatMode == Player.REPEAT_MODE_ONE) "↻1" else "↻"
-            textSize = 22f; setTextColor(if (repeatMode == Player.REPEAT_MODE_OFF) theme.muted else theme.accent)
-            setPadding(dp(7), dp(8), dp(7), dp(8))
-            setOnClickListener {
-                repeatMode = when (repeatMode) {
-                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                    else -> Player.REPEAT_MODE_OFF
+        fun glassControl(label: String, size: Float, active: Boolean = false, action: () -> Unit): TextView =
+            TextView(this).apply {
+                text = label; textSize = size; gravity = Gravity.CENTER
+                setTextColor(if (active) 0xFFFFFFFF.toInt() else 0xF2FFFFFF.toInt())
+                setPadding(dp(9), dp(9), dp(9), dp(9))
+                if (label == "Ⅱ" || label == "▶") {
+                    background = GradientDrawable().apply {
+                        setColor(0xDDF7FBFF.toInt()); cornerRadius = dp(30).toFloat()
+                        setStroke(dp(1), 0xCCFFFFFF.toInt())
+                    }
+                    setTextColor(0xFF124B9A.toInt())
+                    setPadding(dp(17), dp(10), dp(17), dp(10))
+                    elevation = dp(5).toFloat()
+                } else if (active) {
+                    background = GradientDrawable().apply {
+                        setColor(0x337FFFFFF); cornerRadius = dp(22).toFloat()
+                    }
                 }
-                player?.repeatMode = repeatMode; openNowPlaying()
+                setOnClickListener { action() }
             }
+        controls.addView(glassControl("⇄", 19f, shuffleEnabled) {
+            shuffleEnabled = !shuffleEnabled; player?.shuffleModeEnabled = shuffleEnabled; openNowPlaying()
         })
-        page.addView(controls)
-        val bottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        bottom.addView(makeButton("UP NEXT · QUEUE", theme.surface, theme.text) { showQueueDialog() },
-            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
-        bottom.addView(makeButton("+ PLAYLIST", theme.surface, theme.text) { track?.let { addTrackToPlaylist(it) } },
-            LinearLayout.LayoutParams(0, -2, 1f))
-        page.addView(bottom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
+        controls.addView(glassControl("◀|", 22f) { player?.seekToPreviousMediaItem() })
+        controls.addView(glassControl(if (player?.isPlaying == true) "Ⅱ" else "▶", 25f) {
+            player?.let { p -> if (p.isPlaying) p.pause() else p.play() }; openNowPlaying()
+        })
+        controls.addView(glassControl("|▶", 22f) { player?.seekToNextMediaItem() })
+        controls.addView(glassControl(if (repeatMode == Player.REPEAT_MODE_ONE) "↻1" else "↻", 19f,
+            repeatMode != Player.REPEAT_MODE_OFF) {
+            repeatMode = when (repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                else -> Player.REPEAT_MODE_OFF
+            }
+            player?.repeatMode = repeatMode; openNowPlaying()
+        })
+        glassCard.addView(controls)
+        page.addView(glassCard)
+
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, 0)
+        }
+        bottom.addView(makeButton("UP NEXT · QUEUE", 0x553A8BE8, 0xFFFFFFFF.toInt()) {
+            showQueueDialog()
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(7) })
+        bottom.addView(makeButton("+ PLAYLIST", 0x553A8BE8, 0xFFFFFFFF.toInt()) {
+            track?.let { addTrackToPlaylist(it) }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        page.addView(bottom)
         contentHost.addView(page, LinearLayout.LayoutParams(-1, -1))
+    }
+
+    private fun liquidGlassBackground(): android.graphics.drawable.Drawable {
+        fun alpha(color: Int, amount: Int): Int = android.graphics.Color.argb(
+            amount, android.graphics.Color.red(color),
+            android.graphics.Color.green(color), android.graphics.Color.blue(color)
+        )
+        val base = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(alpha(0xFFBCEBFF.toInt(), 172), alpha(0xFF1768D5.toInt(), 190),
+                alpha(0xFF073A9B.toInt(), 205), alpha(0xFF6CCBFF.toInt(), 150))).apply {
+            cornerRadius = dp(30).toFloat(); setStroke(dp(1), 0xBFFFFFFF.toInt())
+        }
+        val sheen = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0x66FFFFFF, 0x18FFFFFF, 0x0877BFFF)).apply {
+            cornerRadius = dp(30).toFloat(); setStroke(dp(1), 0x44FFFFFF)
+        }
+        val glow = GradientDrawable().apply {
+            setColor(android.graphics.Color.TRANSPARENT); cornerRadius = dp(30).toFloat()
+            setStroke(dp(2), 0x337FEAFF)
+        }
+        return android.graphics.drawable.LayerDrawable(arrayOf(base, sheen, glow))
     }
 
     private fun formatTime(milliseconds: Long): String {
