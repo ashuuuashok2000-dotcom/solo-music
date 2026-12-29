@@ -140,7 +140,7 @@ class MusicCatalog {
             }
             val licenseName = metadataValue("LicenseShortName")
             val licenseLower = licenseName.lowercase()
-            val allowed = licenseLower.matches(Regex("""cc by(?:-sa)?(?:\\s|$).*""")) || licenseLower.contains("cc0") || licenseLower.contains("public domain")
+            val allowed = licenseLower.matches(Regex("""cc by(?:-sa)?(?:\s|$).*""")) || licenseLower.contains("cc0") || licenseLower.contains("public domain")
             if (!allowed) continue
             val title = page.optString("title").removePrefix("File:").ifBlank { "Untitled audio" }
             val creator = metadataValue("Artist").ifBlank { "Unknown creator" }
