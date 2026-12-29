@@ -61,6 +61,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var nowPlayingTitle: TextView
     private lateinit var nowPlayingArtist: TextView
     private var currentTrack: MusicTrack? = null
+    private var lastSearchTracks: List<MusicTrack> = emptyList()
 
     private val themes = listOf(
         SoloTheme("Midnight", 0xFF101018.toInt(), 0xFF1C1B27.toInt(), 0xFFFFFFFF.toInt(), 0xFFB8B2C7.toInt(), 0xFFB78CFF.toInt(), true),
@@ -136,6 +137,8 @@ class MainActivity : AppCompatActivity() {
         accountActions.addView(makeButton("PROFILE", t.surface, t.text) { showProfileDialog() },
             LinearLayout.LayoutParams(0, -2, 1f))
         accountActions.addView(makeButton("EXTENSIONS", t.surface, t.text) { showExtensions() },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        accountActions.addView(makeButton("ALBUMS", t.surface, t.text) { showAlbums() },
             LinearLayout.LayoutParams(0, -2, 1f))
 
         val subtitle = TextView(this).apply {
@@ -408,6 +411,41 @@ class MainActivity : AppCompatActivity() {
         nowPlayingArtist.text = track?.let { it.creator + " · " + it.source } ?: "Choose a track to start listening"
     }
 
+
+    private fun showAlbums() {
+        val albums = lastSearchTracks.filter { it.album.isNotBlank() }
+            .groupBy { it.album.trim() }
+            .toSortedMap(String.CASE_INSENSITIVE_ORDER)
+        if (albums.isEmpty()) {
+            status.text = "Search music first. Album browsing appears when a provider supplies album metadata."
+            return
+        }
+        val names = albums.map { (name, tracks) -> "$name · ${tracks.size} tracks" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Albums in current results")
+            .setItems(names) { _, index ->
+                val albumName = albums.keys.elementAt(index)
+                showAlbumTracks(albumName, albums[albumName].orEmpty())
+            }
+            .setNegativeButton("CLOSE", null)
+            .show()
+    }
+
+    private fun showAlbumTracks(albumName: String, tracks: List<MusicTrack>) {
+        if (tracks.isEmpty()) return
+        AlertDialog.Builder(this)
+            .setTitle(albumName)
+            .setItems(tracks.map { "${it.title} — ${it.creator}" }.toTypedArray()) { _, index ->
+                playTrack(tracks[index])
+            }
+            .setPositiveButton("PLAY ALBUM") { _, _ -> playPlaylist(tracks) }
+            .setNeutralButton("ADD TRACKS TO PLAYLIST") { _, _ ->
+                tracks.forEach { track -> runCatching { addTrackToPlaylist(track) } }
+            }
+            .setNegativeButton("CLOSE", null)
+            .show()
+    }
+
     private fun showThemePicker() {
         val packs = extensionStore.themePacks()
         val names = themes.map { it.name } + packs.map { it.name + " · Extension" }
@@ -461,6 +499,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 val (tracks, errors) = catalog.search(query, extensionStore.enabledCatalogs())
                 results.removeAllViews()
+                lastSearchTracks = tracks
                 status.text = if (tracks.isEmpty()) {
                     "No verified open-license tracks found. " + errors.joinToString(" · ")
                 } else {
@@ -482,7 +521,12 @@ class MainActivity : AppCompatActivity() {
                         setTextColor(theme.text)
                     }
                     val details = TextView(this@MainActivity).apply {
-                        text = "${track.creator}\n${track.source}\nLicense: ${track.license}"
+                        text = buildString {
+                            append(track.creator)
+                            if (track.album.isNotBlank()) append("\nAlbum: ${track.album}")
+                            if (track.language.isNotBlank()) append("\nLanguage: ${track.language}")
+                            append("\n${track.source}\nLicense: ${track.license}")
+                        }
                         textSize = 12f
                         setTextColor(theme.muted)
                         setPadding(0, 3, 0, 4)
