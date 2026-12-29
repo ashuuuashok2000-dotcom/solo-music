@@ -552,7 +552,7 @@ class MainActivity : AppCompatActivity() {
                 status.text = if (tracks.isEmpty()) {
                     "No verified open-license tracks found. " + errors.joinToString(" · ")
                 } else {
-                    "Found ${tracks.size} verified open-license tracks from Openverse, Internet Archive and Wikimedia Commons."
+                    "Found ${tracks.size} relevant open-license tracks across built-in and enabled extension sources."
                 }
                 for (track in tracks) {
                     val card = LinearLayout(this@MainActivity).apply {
@@ -666,7 +666,7 @@ class MainActivity : AppCompatActivity() {
     private fun mediaItem(track: MusicTrack): MediaItem =
         MediaItem.Builder().setUri(track.audioUrl).setMediaId(track.id)
             .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder()
-                .setTitle(track.title).setArtist(track.creator).setAlbumTitle(track.source).build())
+                .setTitle(track.title).setArtist(track.creator).setAlbumTitle(track.album.ifBlank { track.source }).build())
             .build()
 
     private fun playTrack(track: MusicTrack) {
