@@ -242,39 +242,129 @@ class MainActivity : AppCompatActivity() {
         parent.addView(card)
     }
 
+    private fun addPlaylistTile(parent: LinearLayout, title: String, subtitle: String, color: Int, action: () -> Unit) {
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = roundedBackground(theme.surface, 16)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+        tile.addView(TextView(this).apply {
+            text = "♫"; textSize = 26f; gravity = Gravity.CENTER
+            setTextColor(0xFFFFFFFF.toInt())
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(color, theme.accent)).apply { cornerRadius = dp(12).toFloat() }
+        }, LinearLayout.LayoutParams(-1, dp(76)))
+        tile.addView(TextView(this).apply {
+            text = title; textSize = 13f; setTypeface(null, Typeface.BOLD)
+            setTextColor(theme.text); maxLines = 1; setPadding(0, dp(9), 0, dp(2))
+        })
+        tile.addView(TextView(this).apply {
+            text = subtitle; textSize = 10f; setTextColor(theme.muted); maxLines = 1
+        })
+        parent.addView(tile, LinearLayout.LayoutParams(0, -2, 1f).apply {
+            marginEnd = dp(8); bottomMargin = dp(8)
+        })
+    }
+
     private fun renderHomeTab() {
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.addView(TextView(this).apply {
             text = "Good music, " + (profileStore.profile()?.username ?: "Listener")
-            textSize = 25f; setTypeface(null, Typeface.BOLD); setTextColor(theme.text); setPadding(0, dp(14), 0, dp(4))
+            textSize = 25f; setTypeface(null, Typeface.BOLD); setTextColor(theme.text)
+            setPadding(0, dp(14), 0, dp(4))
         })
         page.addView(TextView(this).apply {
-            text = "Find something worth listening to."; textSize = 13f; setTextColor(theme.muted)
+            text = "Your soundtrack starts here."; textSize = 13f; setTextColor(theme.muted)
         })
         status = TextView(this).apply {
-            text = "Free music discovery · No ads · Local profile"
+            text = "Free music discovery  ·  No ads  ·  Local profile"
             textSize = 10f; setTextColor(theme.muted); setPadding(0, dp(8), 0, dp(2))
         }
         page.addView(status)
-        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(16), 0, dp(8)) }
-        listOf("Tamil", "Hindi", "Malayalam", "Telugu").forEach { language ->
-            chips.addView(makeButton(language, theme.surface, theme.text) {
-                currentTab = "SEARCH"; buildUi()
-                searchInput.setText(language); searchArchive(language)
-            }, LinearLayout.LayoutParams(0, -2, 1f))
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(theme.accent, 0xFF24213B.toInt())).apply { cornerRadius = dp(20).toFloat() }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(14); bottomMargin = dp(10)
+            }
         }
-        page.addView(chips)
-        addHomeCard(page, "Tamil music discovery",
-            "Tamil-first search with artist, album and related-track matching.", "EXPLORE TAMIL") {
+        hero.addView(TextView(this).apply {
+            text = "TAMIL FIRST"; textSize = 10f; letterSpacing = 0.14f
+            setTypeface(null, Typeface.BOLD); setTextColor(0xFFEDE8FF.toInt())
+        })
+        hero.addView(TextView(this).apply {
+            text = "Find your next favourite."; textSize = 21f
+            setTypeface(null, Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
+            setPadding(0, dp(6), 0, dp(5))
+        })
+        hero.addView(TextView(this).apply {
+            text = "Search Tamil, Hindi, Malayalam, Telugu and more."
+            textSize = 12f; setTextColor(0xFFE7E2F4.toInt())
+        })
+        hero.addView(makeButton("DISCOVER MUSIC", 0xFFFFFFFF.toInt(), 0xFF191522.toInt()) {
+            currentTab = "SEARCH"; buildUi(); searchInput.requestFocus()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        page.addView(hero)
+
+        page.addView(sectionTitle("QUICK ACCESS"))
+        val playlists = playlistStore.listPlaylists()
+        val rowOne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        addPlaylistTile(rowOne, "Your playlists", playlists.size.toString() + " saved", 0xFF6946A8.toInt()) { showPlaylists() }
+        addPlaylistTile(rowOne, "Tamil search", "Explore Tamil music", 0xFFB14E72.toInt()) {
             currentTab = "SEARCH"; buildUi(); searchInput.setText("Tamil"); searchArchive("Tamil")
         }
-        page.addView(sectionTitle("YOUR MUSIC"))
-        addHomeCard(page, "Playlists", "Your saved playlists stay on this device.", "OPEN PLAYLISTS") { showPlaylists() }
-        addHomeCard(page, "Albums, artists and languages", "Browse metadata from your installed music sources.", "BROWSE LIBRARY") {
-            currentTab = "LIBRARY"; buildUi()
+        page.addView(rowOne)
+        val rowTwo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        addPlaylistTile(rowTwo, "Albums", "Browse collections", 0xFF286B78.toInt()) {
+            currentTab = "LIBRARY"; buildUi(); showAlbums()
         }
-        addHomeCard(page, "Make Solo yours", "Choose themes, colours and extensions.", "CUSTOMIZE") {
-            currentTab = "SETTINGS"; buildUi()
+        addPlaylistTile(rowTwo, "Extensions", "Add music sources", 0xFF557B48.toInt()) {
+            currentTab = "SETTINGS"; buildUi(); showExtensions()
+        }
+        page.addView(rowTwo)
+
+        page.addView(sectionTitle("JUMP BACK IN"))
+        if (playlists.isEmpty()) {
+            TextView(this).apply {
+                text = "Your playlists will appear here after you create one."
+                textSize = 12f; setTextColor(theme.muted); setPadding(0, 0, 0, dp(12))
+            }.also { page.addView(it) }
+        } else {
+            val shelf = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            playlists.take(8).forEachIndexed { index, playlist ->
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(10), dp(10), dp(10))
+                    background = roundedBackground(theme.surface, 14)
+                    layoutParams = LinearLayout.LayoutParams(dp(138), -2).apply { marginEnd = dp(10) }
+                    setOnClickListener { showPlaylistDetails(playlist.id) }
+                }
+                tile.addView(TextView(this).apply {
+                    text = "♫"; textSize = 24f; gravity = Gravity.CENTER
+                    setTextColor(0xFFFFFFFF.toInt())
+                    background = GradientDrawable().apply {
+                        setColor(listOf(0xFF6946A8.toInt(), 0xFF286B78.toInt(), 0xFFB14E72.toInt())[index % 3])
+                        cornerRadius = dp(10).toFloat()
+                    }
+                }, LinearLayout.LayoutParams(-1, dp(86)))
+                tile.addView(TextView(this).apply {
+                    text = playlist.name; textSize = 12f; setTypeface(null, Typeface.BOLD)
+                    setTextColor(theme.text); maxLines = 1; setPadding(0, dp(8), 0, dp(2))
+                })
+                tile.addView(TextView(this).apply {
+                    text = playlist.trackCount.toString() + " songs"; textSize = 10f; setTextColor(theme.muted)
+                })
+                shelf.addView(tile)
+            }
+            page.addView(ScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(shelf)
+            }, LinearLayout.LayoutParams(-1, dp(150)))
         }
         contentHost.addView(ScrollView(this).apply { addView(page) }, LinearLayout.LayoutParams(-1, -1))
     }
@@ -718,6 +808,10 @@ class MainActivity : AppCompatActivity() {
             setPadding(8, 0, 8, 0)
             setTextColor(foreground)
             backgroundTintList = ColorStateList.valueOf(background)
+            insetTop = 0
+            insetBottom = 0
+            stateListAnimator = null
+            elevation = 0f
             setOnClickListener { action() }
         }
     }
