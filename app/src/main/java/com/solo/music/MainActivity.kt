@@ -13,6 +13,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
@@ -46,6 +47,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var searchInput: EditText
     private var selectedTheme = "Midnight"
     private var selectedAccent = 0
+    private var shuffleEnabled = false
+    private var repeatMode = Player.REPEAT_MODE_OFF
 
     private val themes = listOf(
         SoloTheme("Midnight", 0xFF101018.toInt(), 0xFF1C1B27.toInt(), 0xFFFFFFFF.toInt(), 0xFFB8B2C7.toInt(), 0xFFB78CFF.toInt(), true),
@@ -145,10 +148,32 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             addView(makeButton("PLAY / PAUSE", t.surface, t.text) {
                 player?.let { if (it.isPlaying) it.pause() else it.play() }
-            })
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(makeButton(shuffleLabel(), t.surface, t.text) {
+                shuffleEnabled = !shuffleEnabled
+                player?.shuffleModeEnabled = shuffleEnabled
+                buildUi()
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(makeButton(repeatLabel(), t.surface, t.text) {
+                repeatMode = when (repeatMode) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
+                player?.repeatMode = repeatMode
+                buildUi()
+            }, LinearLayout.LayoutParams(0, -2, 1f))
         }
         root.addView(controls)
         setContentView(root)
+    }
+
+    private fun shuffleLabel(): String = if (shuffleEnabled) "SHUFFLE: ON" else "SHUFFLE: OFF"
+
+    private fun repeatLabel(): String = when (repeatMode) {
+        Player.REPEAT_MODE_ALL -> "REPEAT: ALL"
+        Player.REPEAT_MODE_ONE -> "REPEAT: ONE"
+        else -> "REPEAT: OFF"
     }
 
     private fun makeButton(label: String, background: Int, foreground: Int, action: () -> Unit): Button {
@@ -287,17 +312,25 @@ class MainActivity : AppCompatActivity() {
     private fun playTrack(track: MusicTrack) {
         val activePlayer = player
         if (activePlayer == null) { status.text = "Player is still starting. Try again in a moment."; return }
+        // A standalone search result leaves playlist queue mode.
+        shuffleEnabled = false
+        repeatMode = Player.REPEAT_MODE_OFF
+        activePlayer.shuffleModeEnabled = false
+        activePlayer.repeatMode = Player.REPEAT_MODE_OFF
         activePlayer.setMediaItem(mediaItem(track))
         activePlayer.prepare()
         activePlayer.play()
         status.text = "Playing: ${track.title}\\n${track.source} · ${track.license}"
     }
 
-    private fun playPlaylist(tracks: List<MusicTrack>) {
+    private fun playPlaylist(tracks: List<MusicTrack>, startIndex: Int = 0) {
         val activePlayer = player
         if (activePlayer == null) { status.text = "Player is still starting. Try again in a moment."; return }
         if (tracks.isEmpty()) { status.text = "This playlist is empty."; return }
-        activePlayer.setMediaItems(tracks.map(::mediaItem), 0, 0L)
+        val safeStartIndex = startIndex.coerceIn(0, tracks.lastIndex)
+        activePlayer.setMediaItems(tracks.map(::mediaItem), safeStartIndex, 0L)
+        activePlayer.shuffleModeEnabled = shuffleEnabled
+        activePlayer.repeatMode = repeatMode
         activePlayer.prepare()
         activePlayer.play()
         status.text = "Playing playlist · ${tracks.size} songs"
@@ -346,8 +379,8 @@ class MainActivity : AppCompatActivity() {
         val playlist = playlistStore.listPlaylists().firstOrNull { it.id == playlistId } ?: return
         val tracks = playlistStore.getTracks(playlistId)
         AlertDialog.Builder(this).setTitle("${playlist.name} · ${tracks.size} songs")
-            .setItems(tracks.map { it.title }.toTypedArray()) { _, which -> playTrack(tracks[which]) }
-            .setPositiveButton("PLAY ALL") { _, _ -> playPlaylist(tracks) }
+            .setItems(tracks.map { it.title }.toTypedArray()) { _, which -> playPlaylist(tracks, which) }
+            .setPositiveButton("PLAY ALL") { _, _ -> playPlaylist(tracks, 0) }
             .setNeutralButton("EXPORT") { _, _ -> exportPlaylistBackup(playlistId) }
             .setNegativeButton("MANAGE") { _, _ -> managePlaylist(playlistId) }.show()
     }
