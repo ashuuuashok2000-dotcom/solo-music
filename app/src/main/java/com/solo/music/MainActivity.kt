@@ -291,6 +291,7 @@ class MainActivity : AppCompatActivity() {
             "PLAYER" -> renderPlayerTab()
             "ALBUMS" -> renderAlbumsTab()
             "ARTISTS" -> renderArtistsTab()
+            "LANGUAGES" -> renderLanguagesTab()
             "LIKED" -> renderLikedSongsTab()
             "PLAYLIST_DETAIL" -> renderPlaylistDetailTab()
             "GROUP_DETAIL" -> renderGroupDetailTab()
@@ -670,6 +671,32 @@ class MainActivity : AppCompatActivity() {
         }
         contentHost.addView(ScrollView(this).apply { addView(page) })
     }
+    private fun renderLanguagesTab() {
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(TextView(this).apply { text = "Languages"; textSize = 27f; setTypeface(null, Typeface.BOLD); setTextColor(theme.text); setPadding(dp(2), dp(8), 0, dp(8)) })
+        page.addView(imageBanner("https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=1000&q=85", "Music without borders", "Explore music by language and region.", 170))
+        val languages = lastSearchTracks.filter { it.language.isNotBlank() }
+            .groupBy { it.language.trim().replaceFirstChar { ch -> ch.uppercase() } }
+            .toSortedMap(String.CASE_INSENSITIVE_ORDER)
+        if (languages.isNotEmpty()) {
+            languages.forEach { (name, tracks) ->
+                page.addView(makeButton("$name · ${tracks.size} tracks", theme.surface, theme.text) {
+                    openTrackCollection(name, "Language · ${tracks.size} tracks", tracks,
+                        "https://images.unsplash.com/photo-1511379938547-c1f69419868d?auto=format&fit=crop&w=900&q=85")
+                })
+            }
+        } else {
+            val choices = listOf("Tamil", "Hindi", "Malayalam", "Telugu", "Kannada", "English", "Punjabi", "Bengali", "Marathi", "Urdu")
+            choices.forEach { language ->
+                page.addView(makeButton(language, theme.surface, theme.text) {
+                    currentTab = "SEARCH"; buildUi()
+                    searchInput.setText(language); searchArchive(language)
+                })
+            }
+        }
+        contentHost.addView(ScrollView(this).apply { addView(page) })
+    }
+
     private fun renderLikedSongsTab() {
         val tracks = playlistStore.listLikedTracks(); val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.addView(imageBanner("https://images.unsplash.com/photo-1506157786151-b8491531f063?auto=format&fit=crop&w=1200&q=85", "Liked Songs", "${tracks.size} songs · saved privately on this device", 210))
@@ -1434,23 +1461,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showArtists() { currentTab = "ARTISTS"; buildUi() }
-    private fun showLanguages() {
-        val languages = lastSearchTracks.filter { it.language.isNotBlank() }
-            .groupBy { it.language.trim().replaceFirstChar { ch -> ch.uppercase() } }
-            .toSortedMap(String.CASE_INSENSITIVE_ORDER)
-        if (languages.isEmpty()) {
-            status.text = "No language metadata in these results yet. Try a language-specific search such as Tamil or Hindi."
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Languages in current results")
-            .setItems(languages.map { (name, tracks) -> "$name · ${tracks.size} tracks" }.toTypedArray()) { _, index ->
-                val language = languages.keys.elementAt(index)
-                showTrackGroup(language, languages[language].orEmpty())
-            }
-            .setNegativeButton("CLOSE", null)
-            .show()
-    }
+    private fun showLanguages() { currentTab = "LANGUAGES"; buildUi() }
 
     private fun showTrackGroup(title: String, tracks: List<MusicTrack>) {
         if (tracks.isEmpty()) return
@@ -1648,19 +1659,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showPlaylists() {
-        val playlists = playlistStore.listPlaylists()
-        val dialog = AlertDialog.Builder(this).setTitle("Your playlists")
-            .setItems(playlists.map { "${it.name} · ${it.trackCount} songs" }.toTypedArray()) { _, which ->
-                showPlaylistDetails(playlists[which].id)
-            }.setPositiveButton("NEW", null).setNeutralButton("IMPORT", null)
-            .setNegativeButton("CLOSE", null).create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { createPlaylistDialog(); dialog.dismiss() }
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { importPlaylistBackup(); dialog.dismiss() }
-        }
-        dialog.show()
+        currentTab = "LIBRARY"
+        buildUi()
     }
-
     private fun showPlaylistDetails(playlistId: Long) { detailPlaylistId = playlistId; currentTab = "PLAYLIST_DETAIL"; buildUi() }
     private fun managePlaylist(playlistId: Long) {
         val playlist = playlistStore.listPlaylists().firstOrNull { it.id == playlistId } ?: return
