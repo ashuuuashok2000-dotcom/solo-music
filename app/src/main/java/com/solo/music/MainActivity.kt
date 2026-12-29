@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.inputmethod.EditorInfo
 import android.widget.*
+import android.text.InputType
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -39,6 +40,9 @@ class MainActivity : AppCompatActivity() {
     private val http = OkHttpClient()
     private val catalog = MusicCatalog()
     private lateinit var playlistStore: PlaylistStore
+    private lateinit var profileStore: LocalProfileStore
+    private lateinit var extensionStore: ExtensionStore
+    private var pendingAvatarUri = ""
     private var pendingExportJson: String? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var player: MediaController? = null
@@ -83,8 +87,12 @@ class MainActivity : AppCompatActivity() {
         selectedTheme = prefs.getString("theme", "Midnight") ?: "Midnight"
         selectedAccent = prefs.getInt("accent", 0)
         playlistStore = PlaylistStore(this)
+        profileStore = LocalProfileStore(this)
+        extensionStore = ExtensionStore(this)
         buildUi()
         connectPlayer()
+        if (profileStore.hasProfile() && profileStore.profile()?.hasPassword == true) showLocalUnlock()
+        else if (!profileStore.hasProfile()) showProfileDialog()
     }
 
     private fun buildUi() {
@@ -113,6 +121,15 @@ class MainActivity : AppCompatActivity() {
         header.addView(themeButton)
         header.addView(accentButton)
         header.addView(playlistsButton)
+        val accountActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, 8, 0, 8)
+        }
+        accountActions.addView(makeButton("PROFILE", t.surface, t.text) { showProfileDialog() },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        accountActions.addView(makeButton("EXTENSIONS", t.surface, t.text) { showExtensions() },
+            LinearLayout.LayoutParams(0, -2, 1f))
 
         val subtitle = TextView(this).apply {
             text = "YOUR SOUND. YOUR SPACE."
@@ -145,6 +162,7 @@ class MainActivity : AppCompatActivity() {
         results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(results) }
         root.addView(header)
+        root.addView(accountActions)
         root.addView(subtitle)
         root.addView(searchInput)
         root.addView(searchButton)
@@ -191,6 +209,123 @@ class MainActivity : AppCompatActivity() {
         controls.addView(repeatButton, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(nowPlaying); root.addView(controls); refreshNowPlaying()
         setContentView(root)
+    }
+
+
+    private fun showLocalUnlock() {
+        val input = EditText(this).apply {
+            hint = "Local password"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Welcome back, ${profileStore.profile()?.username ?: "listener"}")
+            .setMessage("This profile is stored only on this device.")
+            .setView(input)
+            .setCancelable(false)
+            .setPositiveButton("UNLOCK", null)
+            .setNegativeButton("EXIT") { _, _ -> finish() }
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val ok = profileStore.verifyPassword(input.text.toString().toCharArray())
+                        if (ok) dialog.dismiss()
+                        else input.error = "Incorrect password"
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun showProfileDialog() {
+        val existing = profileStore.profile()
+        if (pendingAvatarUri.isBlank()) pendingAvatarUri = existing?.avatarUri.orEmpty()
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 8, 24, 0)
+        }
+        val username = EditText(this).apply {
+            hint = "Username (3–24 characters)"
+            setSingleLine(true)
+            setText(existing?.username.orEmpty())
+        }
+        val password = EditText(this).apply {
+            hint = if (existing?.hasPassword == true) "New local password (blank = keep current)" else "Local password (optional, min 6)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val photo = makeButton("CHOOSE PROFILE PHOTO", theme.surface, theme.text) {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            }
+            startActivityForResult(intent, REQUEST_PROFILE_PHOTO)
+        }
+        panel.addView(username)
+        panel.addView(password)
+        panel.addView(photo)
+        AlertDialog.Builder(this)
+            .setTitle(if (existing == null) "Create your local profile" else "Edit local profile")
+            .setMessage("Your profile and password stay on this phone. No online account or cloud sync.")
+            .setView(panel)
+            .setPositiveButton("SAVE") { _, _ ->
+                val secret = password.text.toString().toCharArray()
+                runCatching {
+                    profileStore.save(username.text.toString(), pendingAvatarUri,
+                        if (secret.isEmpty()) null else secret)
+                }.onSuccess { status.text = "Local profile saved." }
+                    .onFailure { status.text = it.message ?: "Could not save profile." }
+                    secret.fill('\u0000')
+            }
+            .setNegativeButton("CANCEL", null)
+            .show()
+    }
+
+    private fun showExtensions() {
+        val installed = extensionStore.list()
+        val labels = installed.map { "${it.name} · ${it.version} · ${if (it.enabled) "ON" else "OFF"}" }.toTypedArray()
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Solo Extensions")
+            .setItems(labels) { _, index ->
+                val extension = installed[index]
+                val actions = arrayOf(
+                    if (extension.enabled) "Disable" else "Enable",
+                    "Remove",
+                    "Details"
+                )
+                AlertDialog.Builder(this).setTitle(extension.name).setItems(actions) { _, action ->
+                    when (action) {
+                        0 -> runCatching { extensionStore.setEnabled(extension.id, !extension.enabled) }
+                            .onSuccess { status.text = "Extension setting updated." }
+                            .onFailure { status.text = it.message ?: "Update failed." }
+                        1 -> AlertDialog.Builder(this).setTitle("Remove extension?")
+                            .setMessage("Remove ${extension.name} from this device?")
+                            .setPositiveButton("REMOVE") { _, _ ->
+                                extensionStore.remove(extension.id)
+                                status.text = "Extension removed."
+                            }.setNegativeButton("CANCEL", null).show()
+                        2 -> AlertDialog.Builder(this).setTitle(extension.name)
+                            .setMessage("${extension.description}\n\nType: ${extension.type}\nVersion: ${extension.version}\nLicense: ${extension.license}\n\nDeclarative manifest only; no downloaded code is executed.")
+                            .setPositiveButton("CLOSE", null).show()
+                    }
+                }.setNegativeButton("CANCEL", null).show()
+            }
+            .setPositiveButton("ADD / IMPORT", null)
+            .setNegativeButton("CLOSE", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/json"
+                }
+                startActivityForResult(intent, REQUEST_EXTENSION_IMPORT)
+                dialog.dismiss()
+            }
+        }
+        if (installed.isEmpty()) {
+            dialog.setMessage("No extensions installed yet. Import a Solo extension JSON manifest.")
+        }
+        dialog.show()
     }
 
     private fun shuffleLabel(): String = if (shuffleEnabled) "SHUFFLE: ON" else "SHUFFLE: OFF"
@@ -515,6 +650,19 @@ class MainActivity : AppCompatActivity() {
                     .onFailure { status.text = it.message ?: "Export failed." }
                 pendingExportJson = null
             }
+            REQUEST_PROFILE_PHOTO -> {
+                runCatching {
+                    contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                pendingAvatarUri = uri.toString()
+                status.text = "Profile photo selected. Save your profile to apply it."
+            }
+            REQUEST_EXTENSION_IMPORT -> runCatching {
+                val json = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: error("Could not read extension manifest.")
+                extensionStore.installManifest(json)
+            }.onSuccess { extension -> status.text = "Installed ${extension.name}. It is registered but cannot execute downloaded code." }
+                .onFailure { status.text = it.message ?: "Extension import failed." }
             REQUEST_IMPORT_PLAYLIST -> runCatching {
                 val json = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                     ?: error("Could not read selected file.")
@@ -527,6 +675,8 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val REQUEST_EXPORT_PLAYLIST = 4101
         private const val REQUEST_IMPORT_PLAYLIST = 4102
+        private const val REQUEST_PROFILE_PHOTO = 4103
+        private const val REQUEST_EXTENSION_IMPORT = 4104
     }
 
     override fun onDestroy() {
