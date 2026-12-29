@@ -71,6 +71,7 @@ class MainActivity : AppCompatActivity() {
     private var detailArtworkUrl = ""
     private var detailOriginTab = "SEARCH"
     private var detailPlaylistId: Long? = null
+    private var activeSearchJob: Job? = null
     private lateinit var contentHost: LinearLayout
 
     private val themes = listOf(
@@ -489,25 +490,76 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderSearchTab() {
-        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(18))
+        }
         page.addView(TextView(this).apply {
-            text = "Search"; textSize = 27f; setTypeface(null, Typeface.BOLD)
-            setTextColor(theme.text); setPadding(dp(2), dp(8), 0, dp(12))
+            text = "Discover"
+            textSize = 29f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(theme.text)
+            setPadding(dp(2), dp(8), 0, dp(2))
         })
+        page.addView(TextView(this).apply {
+            text = "Songs, artists, albums and sounds"
+            textSize = 12f
+            setTextColor(theme.muted)
+            setPadding(dp(2), 0, 0, dp(14))
+        })
+
+        val searchPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = glassBackground(theme.surface, 17)
+            setPadding(dp(12), dp(5), dp(7), dp(5))
+        }
         searchInput = EditText(this).apply {
-            hint = "What do you want to listen to?"; setSingleLine(true)
+            hint = "What do you want to hear?"
+            setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEARCH
-            setTextColor(theme.text); setHintTextColor(theme.muted); textSize = 14f
-            setPadding(dp(15), dp(12), dp(15), dp(12)); background = glassBackground(theme.surface, 14)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setTextColor(theme.text)
+            setHintTextColor(theme.muted)
+            textSize = 14f
+            background = null
+            setPadding(dp(5), dp(10), dp(5), dp(10))
             setOnEditorActionListener { _, action, _ ->
-                if (action == EditorInfo.IME_ACTION_SEARCH) { searchArchive(text.toString()); true } else false
+                if (action == EditorInfo.IME_ACTION_SEARCH) {
+                    searchArchive(text.toString())
+                    true
+                } else false
             }
         }
-        page.addView(searchInput)
+        searchPanel.addView(TextView(this).apply {
+            text = "⌕"
+            textSize = 24f
+            setTextColor(theme.muted)
+        }, LinearLayout.LayoutParams(dp(30), -2))
+        searchPanel.addView(searchInput, LinearLayout.LayoutParams(0, -2, 1f))
+        searchPanel.addView(TextView(this).apply {
+            text = "×"
+            textSize = 23f
+            gravity = Gravity.CENTER
+            setTextColor(theme.muted)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            contentDescription = "Clear search"
+            setOnClickListener {
+                activeSearchJob?.cancel()
+                searchInput.setText("")
+                results.removeAllViews()
+                status.text = "Search for a song, artist or album."
+            }
+        })
+        page.addView(searchPanel)
         page.addView(makeButton("SEARCH MUSIC", theme.accent, theme.background) {
             searchArchive(searchInput.text.toString())
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        page.addView(sectionTitle("Browse all"))
+        }, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(9)
+            bottomMargin = dp(7)
+        })
+
+        page.addView(sectionTitle("Explore by language"))
         val categories = listOf(
             "Tamil" to 0xFF8A3D62.toInt(), "Hindi" to 0xFFB36B32.toInt(),
             "Malayalam" to 0xFF28765C.toInt(), "Telugu" to 0xFF375E9A.toInt(),
@@ -526,16 +578,21 @@ class MainActivity : AppCompatActivity() {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             pair.forEach { item ->
                 val tile = FrameLayout(this).apply {
-                    background = roundedBackground(item.second, 13)
+                    background = roundedBackground(item.second, 15)
                     clipToOutline = true
-                    setOnClickListener { searchInput.setText(item.first); searchArchive(item.first) }
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        searchInput.setText(item.first)
+                        searchArchive(item.first)
+                    }
                 }
                 val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
                 ArtworkLoader.load(image, categoryImages[item.first].orEmpty())
                 tile.addView(image, FrameLayout.LayoutParams(-1, -1))
                 tile.addView(View(this).apply {
                     background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
-                        intArrayOf(0xD9000000.toInt(), 0x22000000))
+                        intArrayOf(0xE9000000.toInt(), 0x22000000))
                 }, FrameLayout.LayoutParams(-1, -1))
                 tile.addView(TextView(this).apply {
                     text = item.first
@@ -545,7 +602,7 @@ class MainActivity : AppCompatActivity() {
                     gravity = Gravity.BOTTOM or Gravity.START
                     setPadding(dp(13), dp(12), dp(8), dp(12))
                 }, FrameLayout.LayoutParams(-1, -1))
-                row.addView(tile, LinearLayout.LayoutParams(0, dp(104), 1f).apply {
+                row.addView(tile, LinearLayout.LayoutParams(0, dp(96), 1f).apply {
                     marginEnd = dp(7)
                     bottomMargin = dp(7)
                 })
@@ -554,13 +611,26 @@ class MainActivity : AppCompatActivity() {
         }
         page.addView(grid)
         status = TextView(this).apply {
-            text = "Verified open-license sources · No ads"; textSize = 11f
-            setTextColor(theme.muted); setPadding(dp(2), dp(7), 0, dp(7))
+            text = "Verified open-license catalogs · No ads"
+            textSize = 11f
+            setTextColor(theme.muted)
+            setPadding(dp(2), dp(8), 0, dp(9))
         }
         page.addView(status)
-        results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(2), 0, dp(12)) }
-        page.addView(ScrollView(this).apply { addView(results) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        contentHost.addView(page, LinearLayout.LayoutParams(-1, -1))
+        results = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(2), 0, dp(12))
+        }
+        if (lastSearchTracks.isNotEmpty()) {
+            page.addView(sectionTitle("Recent discoveries"))
+            lastSearchTracks.take(5).forEach { addTrackRow(page, it) }
+        }
+        page.addView(results)
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(page)
+        }
+        contentHost.addView(scroll, LinearLayout.LayoutParams(-1, -1))
     }
 
     private fun renderLibraryTab() {
@@ -1600,29 +1670,48 @@ class MainActivity : AppCompatActivity() {
         }, ContextCompat.getMainExecutor(this))
     }
 
-    private fun searchArchive(query: String) {
+    private fun searchArchive(rawQuery: String) {
+        val query = rawQuery.trim()
+            .replace(Regex("^(play|search|find|listen to)\\s+", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s+"), " ")
+            .take(120)
         if (query.isBlank()) {
-            status.text = "Type a song or artist name first."
+            status.text = "Type a song, artist or album name first."
             return
         }
-        status.text = "Searching open-license music sources..."
+        activeSearchJob?.cancel()
         results.removeAllViews()
-        scope.launch {
+        status.text = "Searching Openverse, Internet Archive and Wikimedia…"
+        activeSearchJob = scope.launch {
             try {
                 val (tracks, errors) = catalog.search(query, extensionStore.enabledCatalogs())
-                results.removeAllViews()
+                if (!isActive) return@launch
                 lastSearchTracks = tracks
-                status.text = if (tracks.isEmpty()) {
-                    "No verified open-license tracks found. " + errors.joinToString(" · ")
+                status.text = if (tracks.isNotEmpty()) {
+                    "Found " + tracks.size + " verified tracks for “" + query + "”."
+                } else if (errors.isNotEmpty()) {
+                    "No matches yet. Sources reported: " + errors.joinToString(" · ")
                 } else {
-                    "Found ${tracks.size} relevant open-license tracks across built-in and enabled extension sources."
+                    "No verified open-license matches for “" + query + "”. Try a shorter title or artist name."
                 }
-                for (track in tracks) addTrackRow(results, track)
-                if (errors.isNotEmpty()) {
-                    status.text = status.text.toString() + "\nSome sources unavailable: " + errors.joinToString(" · ")
+                tracks.forEach { addTrackRow(results, it) }
+                if (errors.isNotEmpty() && tracks.isNotEmpty()) {
+                    status.text = status.text.toString() + "\nSome catalogs unavailable: " +
+                        errors.joinToString(" · ")
                 }
+                if (tracks.isEmpty()) {
+                    results.addView(TextView(this@MainActivity).apply {
+                        text = "Try a shorter title, artist name or language. Only playable tracks with supported reuse licenses are shown."
+                        textSize = 12f
+                        setTextColor(theme.muted)
+                        setPadding(dp(12), dp(16), dp(12), dp(16))
+                        background = glassBackground(theme.surface, 15)
+                    })
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                status.text = "Search error: ${e.message ?: "Unknown error"}"
+                if (isActive) status.text = "Search failed: " + (e.message ?: "Please try again.")
             }
         }
     }
