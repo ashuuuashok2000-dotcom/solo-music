@@ -113,6 +113,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(16), dp(10), dp(16), dp(8))
             setBackgroundColor(t.background)
         }
+        status = TextView(this)
         if (currentTab != "PLAYER") {
             val header = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -683,6 +684,9 @@ class MainActivity : AppCompatActivity() {
         })
         info.addView(TextView(this).apply {
             text = track.creator + " · " + track.source; textSize = 10f; setTextColor(theme.muted); maxLines = 1
+        })
+        info.addView(TextView(this).apply {
+            text = track.license; textSize = 9f; setTextColor(theme.muted); maxLines = 1
         })
         row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(TextView(this).apply {
