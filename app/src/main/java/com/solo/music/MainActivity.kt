@@ -120,15 +120,33 @@ class MainActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(2), dp(5), dp(2), dp(14))
             }
-            val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            brand.addView(TextView(this).apply {
-                text = "SOLO"; textSize = 23f; letterSpacing = 0.08f
+            val brand = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            brand.addView(ImageView(this).apply {
+                setImageResource(R.drawable.solo_logo)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setPadding(dp(5), dp(5), dp(5), dp(5))
+                background = GradientDrawable().apply {
+                    setColor(0xFFEFEFEF.toInt())
+                    cornerRadius = dp(10).toFloat()
+                }
+                contentDescription = "Solo Music logo"
+            }, LinearLayout.LayoutParams(dp(42), dp(42)))
+            val brandText = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), 0, 0, 0)
+            }
+            brandText.addView(TextView(this).apply {
+                text = "SOLO MUSIC"; textSize = 19f; letterSpacing = 0.06f
                 setTypeface(null, Typeface.BOLD); setTextColor(t.text)
             })
-            brand.addView(TextView(this).apply {
+            brandText.addView(TextView(this).apply {
                 text = "MUSIC FOR YOUR MOMENTS"; textSize = 9f
                 letterSpacing = 0.13f; setTextColor(t.muted)
             })
+            brand.addView(brandText)
             header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
             val profile = profileStore.profile()
             header.addView(ImageView(this).apply {
