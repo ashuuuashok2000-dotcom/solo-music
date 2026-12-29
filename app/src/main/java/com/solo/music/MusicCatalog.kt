@@ -164,8 +164,8 @@ class MusicCatalog {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             coroutineScope {
                 val openverse = async { runCatching { searchOpenverse(query) } }
-                val archive = kotlinx.coroutines.async { runCatching { searchInternetArchive(query) } }
-                val commons = kotlinx.coroutines.async { runCatching { searchWikimediaCommons(query) } }
+                val archive = async { runCatching { searchInternetArchive(query) } }
+                val commons = async { runCatching { searchWikimediaCommons(query) } }
                 val results = mutableListOf<MusicTrack>()
                 val errors = mutableListOf<String>()
                 listOf(
