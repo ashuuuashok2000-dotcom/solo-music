@@ -36,6 +36,8 @@ class MainActivity : AppCompatActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val http = OkHttpClient()
     private val catalog = MusicCatalog()
+    private lateinit var playlistStore: PlaylistStore
+    private var pendingExportJson: String? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var player: MediaController? = null
     private lateinit var results: LinearLayout
@@ -71,6 +73,7 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("solo_settings", MODE_PRIVATE)
         selectedTheme = prefs.getString("theme", "Midnight") ?: "Midnight"
         selectedAccent = prefs.getInt("accent", 0)
+        playlistStore = PlaylistStore(this)
         buildUi()
         connectPlayer()
     }
@@ -96,9 +99,11 @@ class MainActivity : AppCompatActivity() {
         }
         val themeButton = makeButton("THEME", t.surface, t.text) { showThemePicker() }
         val accentButton = makeButton("COLOUR", t.surface, t.text) { showAccentPicker() }
+        val playlistsButton = makeButton("LISTS", t.surface, t.text) { showPlaylists() }
         header.addView(title)
         header.addView(themeButton)
         header.addView(accentButton)
+        header.addView(playlistsButton)
 
         val subtitle = TextView(this).apply {
             text = "Your music. Your colours. Your control."
@@ -241,9 +246,11 @@ class MainActivity : AppCompatActivity() {
                     val license = makeButton("LICENSE", theme.surface, theme.text) {
                         openExternalLink("License", track.licenseUrl)
                     }
+                    val add = makeButton("+ LIST", theme.surface, theme.text) { addTrackToPlaylist(track) }
                     actions.addView(play, LinearLayout.LayoutParams(0, -2, 1f))
                     actions.addView(source, LinearLayout.LayoutParams(0, -2, 1f))
                     actions.addView(license, LinearLayout.LayoutParams(0, -2, 1f))
+                    actions.addView(add, LinearLayout.LayoutParams(0, -2, 1f))
                     card.addView(title)
                     card.addView(details)
                     card.addView(actions)
@@ -271,28 +278,163 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun mediaItem(track: MusicTrack): MediaItem =
+        MediaItem.Builder().setUri(track.audioUrl).setMediaId(track.id)
+            .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder()
+                .setTitle(track.title).setArtist(track.creator).setAlbumTitle(track.source).build())
+            .build()
+
     private fun playTrack(track: MusicTrack) {
         val activePlayer = player
-        if (activePlayer == null) {
-            status.text = "Player is still starting. Try again in a moment."
-            return
-        }
-        status.text = "Loading: ${track.title}"
-        val mediaItem = MediaItem.Builder()
-            .setUri(track.audioUrl)
-            .setMediaId(track.id)
-            .setMediaMetadata(
-                androidx.media3.common.MediaMetadata.Builder()
-                    .setTitle(track.title)
-                    .setArtist(track.creator)
-                    .setAlbumTitle(track.source)
-                    .build()
-            )
-            .build()
-        activePlayer.setMediaItem(mediaItem)
+        if (activePlayer == null) { status.text = "Player is still starting. Try again in a moment."; return }
+        activePlayer.setMediaItem(mediaItem(track))
         activePlayer.prepare()
         activePlayer.play()
-        status.text = "Playing: ${track.title}\n${track.source} · ${track.license}"
+        status.text = "Playing: ${track.title}\\n${track.source} · ${track.license}"
+    }
+
+    private fun playPlaylist(tracks: List<MusicTrack>) {
+        val activePlayer = player
+        if (activePlayer == null) { status.text = "Player is still starting. Try again in a moment."; return }
+        if (tracks.isEmpty()) { status.text = "This playlist is empty."; return }
+        activePlayer.setMediaItems(tracks.map(::mediaItem), 0, 0L)
+        activePlayer.prepare()
+        activePlayer.play()
+        status.text = "Playing playlist · ${tracks.size} songs"
+    }
+
+    private fun addTrackToPlaylist(track: MusicTrack) {
+        val playlists = playlistStore.listPlaylists()
+        if (playlists.isEmpty()) { createPlaylistDialog(track); return }
+        AlertDialog.Builder(this).setTitle("Add to playlist")
+            .setItems(playlists.map { "${it.name} (${it.trackCount})" }.toTypedArray()) { _, which ->
+                runCatching { playlistStore.addTrack(playlists[which].id, track) }
+                    .onSuccess { status.text = "Added to ${playlists[which].name}" }
+                    .onFailure { status.text = it.message ?: "Could not add track." }
+            }
+            .setPositiveButton("NEW PLAYLIST") { _, _ -> createPlaylistDialog(track) }
+            .setNegativeButton("CANCEL", null).show()
+    }
+
+    private fun createPlaylistDialog(trackToAdd: MusicTrack? = null) {
+        val input = EditText(this).apply { hint = "Playlist name"; setSingleLine(true) }
+        AlertDialog.Builder(this).setTitle("Create playlist").setView(input)
+            .setPositiveButton("CREATE") { _, _ ->
+                runCatching {
+                    val id = playlistStore.createPlaylist(input.text.toString())
+                    trackToAdd?.let { playlistStore.addTrack(id, it) }
+                    status.text = if (trackToAdd == null) "Playlist created." else "Playlist created and song added."
+                }.onFailure { status.text = it.message ?: "Could not create playlist." }
+            }.setNegativeButton("CANCEL", null).show()
+    }
+
+    private fun showPlaylists() {
+        val playlists = playlistStore.listPlaylists()
+        val dialog = AlertDialog.Builder(this).setTitle("Your playlists")
+            .setItems(playlists.map { "${it.name} · ${it.trackCount} songs" }.toTypedArray()) { _, which ->
+                showPlaylistDetails(playlists[which].id)
+            }.setPositiveButton("NEW", null).setNeutralButton("IMPORT", null)
+            .setNegativeButton("CLOSE", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { createPlaylistDialog(); dialog.dismiss() }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { importPlaylistBackup(); dialog.dismiss() }
+        }
+        dialog.show()
+    }
+
+    private fun showPlaylistDetails(playlistId: Long) {
+        val playlist = playlistStore.listPlaylists().firstOrNull { it.id == playlistId } ?: return
+        val tracks = playlistStore.getTracks(playlistId)
+        AlertDialog.Builder(this).setTitle("${playlist.name} · ${tracks.size} songs")
+            .setItems(tracks.map { it.title }.toTypedArray()) { _, which -> playTrack(tracks[which]) }
+            .setPositiveButton("PLAY ALL") { _, _ -> playPlaylist(tracks) }
+            .setNeutralButton("EXPORT") { _, _ -> exportPlaylistBackup(playlistId) }
+            .setNegativeButton("MANAGE") { _, _ -> managePlaylist(playlistId) }.show()
+    }
+
+    private fun managePlaylist(playlistId: Long) {
+        val playlist = playlistStore.listPlaylists().firstOrNull { it.id == playlistId } ?: return
+        val actions = arrayOf("Rename playlist", "Remove songs", "Delete playlist")
+        AlertDialog.Builder(this).setTitle(playlist.name).setItems(actions) { _, which ->
+            when (which) {
+                0 -> {
+                    val input = EditText(this).apply { setText(playlist.name); setSingleLine(true) }
+                    AlertDialog.Builder(this).setTitle("Rename playlist").setView(input)
+                        .setPositiveButton("SAVE") { _, _ ->
+                            runCatching { playlistStore.renamePlaylist(playlistId, input.text.toString()) }
+                                .onSuccess { status.text = "Playlist renamed." }
+                                .onFailure { status.text = it.message ?: "Rename failed." }
+                        }.setNegativeButton("CANCEL", null).show()
+                }
+                1 -> removeSongFromPlaylist(playlistId)
+                2 -> AlertDialog.Builder(this).setTitle("Delete playlist?")
+                    .setMessage("This removes the playlist and its saved song entries from this app.")
+                    .setPositiveButton("DELETE") { _, _ ->
+                        playlistStore.deletePlaylist(playlistId); status.text = "Playlist deleted."
+                    }.setNegativeButton("CANCEL", null).show()
+            }
+        }.setNegativeButton("CLOSE", null).show()
+    }
+
+    private fun removeSongFromPlaylist(playlistId: Long) {
+        val tracks = playlistStore.getTracks(playlistId)
+        if (tracks.isEmpty()) { status.text = "This playlist is empty."; return }
+        AlertDialog.Builder(this).setTitle("Select a song to remove")
+            .setItems(tracks.map { it.title }.toTypedArray()) { _, which ->
+                val track = tracks[which]
+                AlertDialog.Builder(this).setTitle("Remove song?").setMessage(track.title)
+                    .setPositiveButton("REMOVE") { _, _ ->
+                        playlistStore.removeTrack(playlistId, track.id); status.text = "Song removed from playlist."
+                    }.setNegativeButton("CANCEL", null).show()
+            }.setNegativeButton("CANCEL", null).show()
+    }
+
+    private fun exportPlaylistBackup(playlistId: Long) {
+        pendingExportJson = runCatching { playlistStore.exportPlaylist(playlistId) }.getOrElse {
+            status.text = it.message ?: "Could not prepare playlist backup."; return
+        }
+        val name = playlistStore.listPlaylists().firstOrNull { it.id == playlistId }?.name ?: "playlist"
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "application/json"
+            putExtra(Intent.EXTRA_TITLE, "${name.replace(Regex("[^A-Za-z0-9_-]"), "_")}.solo-playlist.json")
+        }
+        startActivityForResult(intent, REQUEST_EXPORT_PLAYLIST)
+    }
+
+    private fun importPlaylistBackup() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = "application/json"
+        }
+        startActivityForResult(intent, REQUEST_IMPORT_PLAYLIST)
+    }
+
+    @Deprecated("Use Activity Result APIs in a future UI refactor")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data?.data == null) return
+        val uri = data.data!!
+        when (requestCode) {
+            REQUEST_EXPORT_PLAYLIST -> {
+                val json = pendingExportJson ?: return
+                runCatching {
+                    contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use { it.write(json) }
+                        ?: error("Could not open destination file.")
+                }.onSuccess { status.text = "Playlist backup exported." }
+                    .onFailure { status.text = it.message ?: "Export failed." }
+                pendingExportJson = null
+            }
+            REQUEST_IMPORT_PLAYLIST -> runCatching {
+                val json = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: error("Could not read selected file.")
+                playlistStore.importPlaylists(json)
+            }.onSuccess { count -> status.text = "Imported $count playlist(s)." }
+                .onFailure { status.text = it.message ?: "Import failed." }
+        }
+    }
+
+    companion object {
+        private const val REQUEST_EXPORT_PLAYLIST = 4101
+        private const val REQUEST_IMPORT_PLAYLIST = 4102
     }
 
     override fun onDestroy() {
