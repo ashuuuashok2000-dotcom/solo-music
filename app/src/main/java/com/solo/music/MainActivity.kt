@@ -138,7 +138,7 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams(0, -2, 1f))
         accountActions.addView(makeButton("EXTENSIONS", t.surface, t.text) { showExtensions() },
             LinearLayout.LayoutParams(0, -2, 1f))
-        accountActions.addView(makeButton("ALBUMS", t.surface, t.text) { showAlbums() },
+        accountActions.addView(makeButton("BROWSE", t.surface, t.text) { showLibraryBrowser() },
             LinearLayout.LayoutParams(0, -2, 1f))
 
         val subtitle = TextView(this).apply {
@@ -412,6 +412,69 @@ class MainActivity : AppCompatActivity() {
     }
 
 
+
+    private fun showLibraryBrowser() {
+        AlertDialog.Builder(this)
+            .setTitle("Browse your music")
+            .setItems(arrayOf("Albums", "Artists", "Languages")) { _, which ->
+                when (which) {
+                    0 -> showAlbums()
+                    1 -> showArtists()
+                    2 -> showLanguages()
+                }
+            }
+            .setNegativeButton("CLOSE", null)
+            .show()
+    }
+
+    private fun showArtists() {
+        val artists = lastSearchTracks.filter { it.creator.isNotBlank() && it.creator != "Unknown creator" }
+            .groupBy { it.creator.trim() }
+            .toSortedMap(String.CASE_INSENSITIVE_ORDER)
+        if (artists.isEmpty()) {
+            status.text = "Search music first. Artist browsing appears when providers return artist metadata."
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Artists in current results")
+            .setItems(artists.map { (name, tracks) -> "$name · ${tracks.size} tracks" }.toTypedArray()) { _, index ->
+                val artist = artists.keys.elementAt(index)
+                showTrackGroup(artist, artists[artist].orEmpty())
+            }
+            .setNegativeButton("CLOSE", null)
+            .show()
+    }
+
+    private fun showLanguages() {
+        val languages = lastSearchTracks.filter { it.language.isNotBlank() }
+            .groupBy { it.language.trim().replaceFirstChar { ch -> ch.uppercase() } }
+            .toSortedMap(String.CASE_INSENSITIVE_ORDER)
+        if (languages.isEmpty()) {
+            status.text = "No language metadata in these results yet. Try a language-specific search such as Tamil or Hindi."
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Languages in current results")
+            .setItems(languages.map { (name, tracks) -> "$name · ${tracks.size} tracks" }.toTypedArray()) { _, index ->
+                val language = languages.keys.elementAt(index)
+                showTrackGroup(language, languages[language].orEmpty())
+            }
+            .setNegativeButton("CLOSE", null)
+            .show()
+    }
+
+    private fun showTrackGroup(title: String, tracks: List<MusicTrack>) {
+        if (tracks.isEmpty()) return
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setItems(tracks.map { "${it.title} — ${it.creator}" }.toTypedArray()) { _, index ->
+                playTrack(tracks[index])
+            }
+            .setPositiveButton("PLAY ALL") { _, _ -> playPlaylist(tracks) }
+            .setNegativeButton("CLOSE", null)
+            .show()
+    }
+
     private fun showAlbums() {
         val albums = lastSearchTracks.filter { it.album.isNotBlank() }
             .groupBy { it.album.trim() }
@@ -425,23 +488,12 @@ class MainActivity : AppCompatActivity() {
             .setTitle("Albums in current results")
             .setItems(names) { _, index ->
                 val albumName = albums.keys.elementAt(index)
-                showAlbumTracks(albumName, albums[albumName].orEmpty())
+                showTrackGroup(albumName, albums[albumName].orEmpty())
             }
             .setNegativeButton("CLOSE", null)
             .show()
     }
 
-    private fun showAlbumTracks(albumName: String, tracks: List<MusicTrack>) {
-        if (tracks.isEmpty()) return
-        AlertDialog.Builder(this)
-            .setTitle(albumName)
-            .setItems(tracks.map { "${it.title} — ${it.creator}" }.toTypedArray()) { _, index ->
-                playTrack(tracks[index])
-            }
-            .setPositiveButton("PLAY ALBUM") { _, _ -> playPlaylist(tracks) }
-            .setNegativeButton("CLOSE", null)
-            .show()
-    }
 
     private fun showThemePicker() {
         val packs = extensionStore.themePacks()
