@@ -28,7 +28,11 @@ object SearchRanking {
             compareByDescending<MusicTrack> { track ->
                 val title = normalize(track.title)
                 val creator = normalize(track.creator)
-                val combined = "$title $creator ${normalize(track.source)}"
+                val album = normalize(track.album)
+                val aliases = normalize(track.searchAliases)
+                val tags = normalize(track.tags)
+                val language = normalize(track.language)
+                val combined = "$title $creator $album $aliases $tags $language ${normalize(track.source)}"
                 val titleTokens = tokenPattern.findAll(title).map { it.value }.toSet()
                 val creatorTokens = tokenPattern.findAll(creator).map { it.value }.toSet()
                 var score = 0
@@ -37,11 +41,18 @@ object SearchRanking {
                 if (title.contains(q)) score += 500
                 if (creator == q) score += 450
                 if (creator.contains(q)) score += 300
+                if (album == q) score += 430
+                if (album.contains(q)) score += 260
+                if (aliases.contains(q)) score += 380
                 score += queryTokens.intersect(titleTokens).size * 90
                 score += queryTokens.intersect(creatorTokens).size * 45
+                score += queryTokens.intersect(tokenPattern.findAll(album).map { it.value }.toSet()).size * 40
+                score += queryTokens.intersect(tokenPattern.findAll(tags).map { it.value }.toSet()).size * 20
                 if (queryTokens.isNotEmpty() && queryTokens.all { it in combined }) score += 120
-                val isTamil = tamilRange.containsMatchIn(track.title) || tamilRange.containsMatchIn(track.creator) ||
-                    listOf("tamil", "tamizh", "kollywood").any { normalize(it) in normalize(track.title + " " + track.creator) }
+                val isTamil = language.contains("tamil") || language == "ta" ||
+                    tamilRange.containsMatchIn(track.title) || tamilRange.containsMatchIn(track.creator) ||
+                    tamilRange.containsMatchIn(track.album) || tamilRange.containsMatchIn(track.tags) ||
+                    listOf("tamil", "tamizh", "kollywood").any { normalize(it) in combined }
                 if (explicitLanguage != null) {
                     val matches = when (explicitLanguage) {
                         "tamil" -> isTamil
