@@ -101,8 +101,7 @@ class MainActivity : AppCompatActivity() {
         profileStore = LocalProfileStore(this)
         extensionStore = ExtensionStore(this)
         if (profileStore.hasProfile() && profileStore.profile()?.hasPassword == true) showLocalUnlockScreen()
-        else if (!profileStore.hasProfile()) showOnboardingScreen()
-        else buildUi()
+        else showOnboardingScreen()
         connectPlayer()
     }
 
@@ -828,7 +827,7 @@ class MainActivity : AppCompatActivity() {
             setHintTextColor(0xFFB8B5C6.toInt()); backgroundTintList = ColorStateList.valueOf(t.accent)
         }
         val password = EditText(this).apply {
-            hint = "Create local password (optional)"
+            hint = "Create account password (minimum 6 characters)"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setTextColor(-1); setHintTextColor(0xFFB8B5C6.toInt()); backgroundTintList = ColorStateList.valueOf(t.accent)
         }
@@ -848,8 +847,9 @@ class MainActivity : AppCompatActivity() {
             val secret = password.text.toString().toCharArray()
             val confirmation = confirm.text.toString().toCharArray()
             runCatching {
+                require(secret.isNotEmpty()) { "Create a password to finish account registration." }
                 require(secret.contentEquals(confirmation)) { "Passwords do not match." }
-                profileStore.save(username.text.toString(), pendingAvatarUri, if (secret.isEmpty()) null else secret)
+                profileStore.save(username.text.toString(), pendingAvatarUri, secret)
             }.onSuccess {
                 secret.fill('\u0000'); confirmation.fill('\u0000'); profilePreview = null
                 currentTab = "HOME"; buildUi()
