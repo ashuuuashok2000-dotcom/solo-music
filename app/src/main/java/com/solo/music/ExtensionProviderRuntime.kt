@@ -110,7 +110,7 @@ class ExtensionProviderRuntime {
             .header("User-Agent", "SoloMusic/1.0").get().build()
         return client.newCall(request).execute().use { response ->
             require(response.code in 200..299) { "Provider HTTP ${response.code}." }
-            require(response.request.url.host == parsed.host()) { "Provider redirect host changed." }
+            require(response.request.url.host == parsed.host) { "Provider redirect host changed." }
             val body = response.body?.string() ?: error("Empty provider response.")
             require(body.length <= 1_500_000) { "Provider response is too large." }
             JSONObject(body)
