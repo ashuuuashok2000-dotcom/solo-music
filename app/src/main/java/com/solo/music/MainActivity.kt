@@ -578,11 +578,28 @@ class MainActivity : AppCompatActivity() {
             }
         })
         page.addView(searchPanel)
-        page.addView(makeButton("SEARCH MUSIC", theme.accent, theme.background) {
+        val searchActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        searchActions.addView(makeButton("SEARCH MUSIC", theme.accent, theme.background) {
             searchArchive(searchInput.text.toString())
-        }, LinearLayout.LayoutParams(-1, -2).apply {
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply {
             topMargin = dp(9)
             bottomMargin = dp(7)
+            marginEnd = dp(6)
+        })
+        searchActions.addView(makeButton("YOUTUBE MUSIC", theme.surface, theme.text) {
+            openYouTubeSearch(searchInput.text.toString())
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply {
+            topMargin = dp(9)
+            bottomMargin = dp(7)
+        })
+        page.addView(searchActions)
+        page.addView(TextView(this).apply {
+            text = "YouTube Music opens through its official app or website. Solo Music does not extract or bypass protected audio streams."
+            textSize = 10f
+            setTextColor(theme.muted)
+            setPadding(dp(3), 0, dp(3), dp(7))
         })
 
         page.addView(sectionTitle("Explore by language"))
@@ -1745,6 +1762,35 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+
+    private fun openYouTubeSearch(rawQuery: String) {
+        val query = rawQuery.trim()
+            .replace(Regex("^(play|search|find|listen to)\\s+", RegexOption.IGNORE_CASE))
+            .replace(Regex("\\s+"), " ")
+            .take(120)
+        if (query.isBlank()) {
+            searchInput.error = "Enter a song, artist or album first."
+            return
+        }
+        val encoded = URLEncoder.encode(query, "UTF-8").replace("+", "%20")
+        val musicUrl = "https://music.youtube.com/search?q=$encoded"
+        val youtubeUrl = "https://www.youtube.com/results?search_query=$encoded"
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(musicUrl)))
+        } catch (_: android.content.ActivityNotFoundException) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(youtubeUrl)))
+            } catch (_: Exception) {
+                Toast.makeText(this, "No browser or YouTube app is available.", Toast.LENGTH_LONG).show()
+            }
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(youtubeUrl)))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Could not open YouTube Music.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     private fun showLyrics(track: MusicTrack) {
         val providers = extensionStore.enabledLyricsProviders()
