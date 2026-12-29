@@ -231,6 +231,51 @@ class MainActivity : AppCompatActivity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
+    private fun imageBanner(url: String, title: String, subtitle: String, height: Int, action: (() -> Unit)? = null): FrameLayout {
+        val frame = FrameLayout(this).apply {
+            background = roundedBackground(theme.surface, 20)
+            clipToOutline = true
+            layoutParams = LinearLayout.LayoutParams(-1, dp(height)).apply {
+                bottomMargin = dp(12)
+                topMargin = dp(10)
+            }
+            if (action != null) {
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
+            }
+        }
+        val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        ArtworkLoader.load(image, url)
+        frame.addView(image, FrameLayout.LayoutParams(-1, -1))
+        val shade = View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(0xE9000000.toInt(), 0x66000000, 0x08000000))
+        }
+        frame.addView(shade, FrameLayout.LayoutParams(-1, -1))
+        val copy = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.BOTTOM
+            setPadding(dp(17), dp(14), dp(17), dp(16))
+        }
+        copy.addView(TextView(this).apply {
+            text = title
+            textSize = 21f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(0xFFFFFFFF.toInt())
+            maxLines = 2
+        })
+        copy.addView(TextView(this).apply {
+            text = subtitle
+            textSize = 11f
+            setTextColor(0xFFEDEAF4.toInt())
+            setPadding(0, dp(4), 0, 0)
+            maxLines = 2
+        })
+        frame.addView(copy, FrameLayout.LayoutParams(-1, -1, Gravity.BOTTOM or Gravity.START))
+        return frame
+    }
+
     private fun renderCurrentTab() {
         contentHost.removeAllViews()
         when (currentTab) {
@@ -316,6 +361,15 @@ class MainActivity : AppCompatActivity() {
             }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
         }
         page.addView(filters)
+        page.addView(imageBanner(
+            "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1200&q=85",
+            "Your sound. Your space.",
+            "A premium music home, built around your discoveries.",
+            158
+        ) {
+            currentTab = "SEARCH"
+            buildUi()
+        })
         val playlists = playlistStore.listPlaylists()
         val shortcuts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val rows = listOf(
@@ -419,18 +473,42 @@ class MainActivity : AppCompatActivity() {
             "Malayalam" to 0xFF28765C.toInt(), "Telugu" to 0xFF375E9A.toInt(),
             "Kannada" to 0xFF75529A.toInt(), "English" to 0xFF286B78.toInt()
         )
+        val categoryImages = mapOf(
+            "Tamil" to "https://images.unsplash.com/photo-1516280440614-37939bbacd81?auto=format&fit=crop&w=700&q=80",
+            "Hindi" to "https://images.unsplash.com/photo-1511379938547-c1f69419868d?auto=format&fit=crop&w=700&q=80",
+            "Malayalam" to "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=700&q=80",
+            "Telugu" to "https://images.unsplash.com/photo-1506157786151-b8491531f063?auto=format&fit=crop&w=700&q=80",
+            "Kannada" to "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?auto=format&fit=crop&w=700&q=80",
+            "English" to "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=700&q=80"
+        )
         val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         categories.chunked(2).forEach { pair ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             pair.forEach { item ->
-                row.addView(TextView(this).apply {
-                    text = item.first; textSize = 16f; setTypeface(null, Typeface.BOLD)
-                    setTextColor(0xFFFFFFFF.toInt()); gravity = Gravity.BOTTOM or Gravity.START
-                    setPadding(dp(13), dp(12), dp(8), dp(12))
-                    background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(item.second, theme.surface)).apply { cornerRadius = dp(13).toFloat() }
+                val tile = FrameLayout(this).apply {
+                    background = roundedBackground(item.second, 13)
+                    clipToOutline = true
                     setOnClickListener { searchInput.setText(item.first); searchArchive(item.first) }
-                }, LinearLayout.LayoutParams(0, dp(70), 1f).apply { marginEnd = dp(7); bottomMargin = dp(7) })
+                }
+                val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+                ArtworkLoader.load(image, categoryImages[item.first].orEmpty())
+                tile.addView(image, FrameLayout.LayoutParams(-1, -1))
+                tile.addView(View(this).apply {
+                    background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+                        intArrayOf(0xD9000000.toInt(), 0x22000000))
+                }, FrameLayout.LayoutParams(-1, -1))
+                tile.addView(TextView(this).apply {
+                    text = item.first
+                    textSize = 16f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(0xFFFFFFFF.toInt())
+                    gravity = Gravity.BOTTOM or Gravity.START
+                    setPadding(dp(13), dp(12), dp(8), dp(12))
+                }, FrameLayout.LayoutParams(-1, -1))
+                row.addView(tile, LinearLayout.LayoutParams(0, dp(104), 1f).apply {
+                    marginEnd = dp(7)
+                    bottomMargin = dp(7)
+                })
             }
             grid.addView(row)
         }
@@ -459,6 +537,14 @@ class MainActivity : AppCompatActivity() {
             importPlaylistBackup()
         }, LinearLayout.LayoutParams(0, -2, 1f))
         page.addView(actions)
+        page.addView(imageBanner(
+            "https://images.unsplash.com/photo-1506157786151-b8491531f063?auto=format&fit=crop&w=1200&q=85",
+            "Liked Songs",
+            "Your personal collection · saved on this device",
+            116
+        ) {
+            status.text = "Liked Songs collection is stored locally on this device."
+        })
         val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("Playlists", "Albums", "Artists", "Languages").forEachIndexed { index, label ->
             filters.addView(TextView(this).apply {
@@ -497,11 +583,18 @@ class MainActivity : AppCompatActivity() {
                     layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) }
                     setOnClickListener { showPlaylistDetails(playlist.id) }
                 }
-                row.addView(TextView(this).apply {
-                    text = "♫"; textSize = 24f; gravity = Gravity.CENTER
-                    setTextColor(0xFFFFFFFF.toInt())
-                    background = roundedBackground(listOf(0xFF68469C.toInt(), 0xFF286B78.toInt(), 0xFF9B456C.toInt())[index % 3], 9)
-                }, LinearLayout.LayoutParams(dp(54), dp(54)))
+                val playlistCover = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = roundedBackground(theme.surface, 9)
+                    clipToOutline = true
+                }
+                val coverUrls = listOf(
+                    "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=300&q=80",
+                    "https://images.unsplash.com/photo-1511379938547-c1f69419868d?auto=format&fit=crop&w=300&q=80",
+                    "https://images.unsplash.com/photo-1506157786151-b8491531f063?auto=format&fit=crop&w=300&q=80"
+                )
+                ArtworkLoader.load(playlistCover, coverUrls[index % coverUrls.size])
+                row.addView(playlistCover, LinearLayout.LayoutParams(dp(54), dp(54)))
                 val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(11), 0, 0, 0) }
                 info.addView(TextView(this).apply {
                     text = playlist.name; textSize = 13f; setTypeface(null, Typeface.BOLD)
@@ -602,15 +695,15 @@ class MainActivity : AppCompatActivity() {
         val trackHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         }
-        trackHeader.addView(TextView(this).apply {
-            text = "S"; textSize = 43f; gravity = Gravity.CENTER
-            setTypeface(null, Typeface.BOLD); setTextColor(0xFF0B2864.toInt())
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFFF8FFFFFF.toInt(), 0xFF9EC9F2.toInt())).apply {
-                cornerRadius = dp(18).toFloat(); setStroke(dp(1), 0xBFFFFFFF.toInt())
-            }
+        val cover = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = roundedBackground(0xFF26364D.toInt(), 18)
+            clipToOutline = true
             elevation = dp(4).toFloat()
-        }, LinearLayout.LayoutParams(dp(76), dp(76)))
+        }
+        ArtworkLoader.load(cover,
+            "https://images.unsplash.com/photo-1511379938547-c1f69419868d?auto=format&fit=crop&w=900&q=85")
+        trackHeader.addView(cover, LinearLayout.LayoutParams(dp(112), dp(112)))
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0)
         }
@@ -762,10 +855,14 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(8), dp(8), dp(8), dp(8)); background = glassBackground(theme.surface, 12)
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) }
         }
-        row.addView(TextView(this).apply {
-            text = "♫"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt())
-            background = roundedBackground(theme.accent, 9)
-        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        val artwork = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = roundedBackground(theme.surface, 9)
+            clipToOutline = true
+        }
+        ArtworkLoader.load(artwork,
+            "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?auto=format&fit=crop&w=240&q=80")
+        row.addView(artwork, LinearLayout.LayoutParams(dp(48), dp(48)))
         val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, dp(5), 0) }
         info.addView(TextView(this).apply {
             text = track.title; textSize = 12f; setTypeface(null, Typeface.BOLD)
@@ -803,8 +900,14 @@ class MainActivity : AppCompatActivity() {
         })
         page.addView(TextView(this).apply {
             text = "Your music space starts here."; textSize = 15f
-            setTextColor(0xFFD5D3DF.toInt()); setPadding(0, 0, 0, dp(30))
+            setTextColor(0xFFD5D3DF.toInt()); setPadding(0, 0, 0, dp(18))
         })
+        page.addView(imageBanner(
+            "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1200&q=85",
+            "A world of music, made personal.",
+            "Create your local Solo profile and start exploring.",
+            176
+        ))
         val avatar = ImageView(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(92), dp(92)).apply { bottomMargin = dp(12) }
             scaleType = ImageView.ScaleType.CENTER_CROP
