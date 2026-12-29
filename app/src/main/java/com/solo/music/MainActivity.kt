@@ -361,7 +361,7 @@ class MainActivity : AppCompatActivity() {
                 })
                 shelf.addView(tile)
             }
-            page.addView(ScrollView(this).apply {
+            page.addView(HorizontalScrollView(this).apply {
                 isHorizontalScrollBarEnabled = false
                 addView(shelf)
             }, LinearLayout.LayoutParams(-1, dp(150)))
