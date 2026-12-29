@@ -160,14 +160,21 @@ class MusicCatalog {
 
     suspend fun search(query: String): Pair<List<MusicTrack>, List<String>> =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val errors = mutableListOf<String>()
-            val results = mutableListOf<MusicTrack>()
-            try { results += searchOpenverse(query) }
-            catch (e: Exception) { errors += "Openverse: ${e.message ?: "unavailable"}" }
-            try { results += searchInternetArchive(query) }
-            catch (e: Exception) { errors += "Internet Archive: ${e.message ?: "unavailable"}" }
-            try { results += searchWikimediaCommons(query) }
-            catch (e: Exception) { errors += "Wikimedia Commons: ${e.message ?: "unavailable"}" }
-            results.distinctBy { it.id } to errors
+            kotlinx.coroutines.coroutineScope {
+                val openverse = kotlinx.coroutines.async { runCatching { searchOpenverse(query) } }
+                val archive = kotlinx.coroutines.async { runCatching { searchInternetArchive(query) } }
+                val commons = kotlinx.coroutines.async { runCatching { searchWikimediaCommons(query) } }
+                val results = mutableListOf<MusicTrack>()
+                val errors = mutableListOf<String>()
+                listOf(
+                    "Openverse" to openverse.await(),
+                    "Internet Archive" to archive.await(),
+                    "Wikimedia Commons" to commons.await()
+                ).forEach { (source, outcome) ->
+                    outcome.onSuccess { results += it }
+                        .onFailure { errors += "$source: ${it.message ?: "unavailable"}" }
+                }
+                SearchRanking.rank(query, results) to errors
+            }
         }
 }
