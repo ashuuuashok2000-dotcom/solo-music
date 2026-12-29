@@ -120,6 +120,44 @@ class MusicCatalog {
         return tracks
     }
 
+
+    fun searchWikimediaCommons(query: String): List<MusicTrack> {
+        val encoded = URLEncoder.encode(query, "UTF-8").replace("+", "%20")
+        val url = "https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&generator=search&gsrnamespace=6&gsrlimit=20&gsrsearch=$encoded%20filetype%3Aaudio&prop=imageinfo&iiprop=url%7Cmime%7Cextmetadata"
+        val json = JSONObject(get(url))
+        val pages = json.optJSONObject("query")?.optJSONArray("pages") ?: return emptyList()
+        val tracks = mutableListOf<MusicTrack>()
+        for (i in 0 until pages.length()) {
+            val page = pages.optJSONObject(i) ?: continue
+            val info = page.optJSONArray("imageinfo")?.optJSONObject(0) ?: continue
+            val mime = info.optString("mime").lowercase()
+            val audioUrl = info.optString("url")
+            if (!mime.startsWith("audio/") || !audioUrl.startsWith("https://")) continue
+            val metadata = info.optJSONObject("extmetadata") ?: continue
+            fun metadataValue(key: String): String {
+                val raw = metadata.optJSONObject(key)?.optString("value").orEmpty()
+                return android.text.Html.fromHtml(raw, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim()
+            }
+            val licenseName = metadataValue("LicenseShortName")
+            val licenseLower = licenseName.lowercase()
+            val allowed = licenseLower.contains("cc by") || licenseLower.contains("cc0") || licenseLower.contains("public domain")
+            if (!allowed) continue
+            val title = page.optString("title").removePrefix("File:").ifBlank { "Untitled audio" }
+            val creator = metadataValue("Artist").ifBlank { "Unknown creator" }
+            tracks += MusicTrack(
+                id = "wikimedia:" + page.optString("pageid"),
+                title = title,
+                creator = creator,
+                audioUrl = audioUrl,
+                source = "Wikimedia Commons",
+                license = licenseName.ifBlank { "Verified open license" },
+                licenseUrl = metadataValue("LicenseUrl"),
+                landingUrl = info.optString("descriptionurl")
+            )
+        }
+        return tracks
+    }
+
     suspend fun search(query: String): Pair<List<MusicTrack>, List<String>> =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val errors = mutableListOf<String>()
@@ -128,6 +166,8 @@ class MusicCatalog {
             catch (e: Exception) { errors += "Openverse: ${e.message ?: "unavailable"}" }
             try { results += searchInternetArchive(query) }
             catch (e: Exception) { errors += "Internet Archive: ${e.message ?: "unavailable"}" }
+            try { results += searchWikimediaCommons(query) }
+            catch (e: Exception) { errors += "Wikimedia Commons: ${e.message ?: "unavailable"}" }
             results.distinctBy { it.id } to errors
         }
 }
