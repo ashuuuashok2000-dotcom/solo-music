@@ -43,6 +43,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var profileStore: LocalProfileStore
     private lateinit var extensionStore: ExtensionStore
     private var pendingAvatarUri = ""
+    private var profilePreview: ImageView? = null
     private var pendingExportJson: String? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var player: MediaController? = null
@@ -252,6 +253,20 @@ class MainActivity : AppCompatActivity() {
             hint = if (existing?.hasPassword == true) "New local password (blank = keep current)" else "Local password (optional, min 6)"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
+        val confirmPassword = EditText(this).apply {
+            hint = "Confirm local password"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val preview = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                (88 * resources.displayMetrics.density).toInt(),
+                (88 * resources.displayMetrics.density).toInt()
+            ).apply { gravity = Gravity.CENTER_HORIZONTAL }
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            if (pendingAvatarUri.isNotBlank()) setImageURI(Uri.parse(pendingAvatarUri))
+            else setImageResource(android.R.drawable.sym_def_app_icon)
+        }
+        profilePreview = preview
         val photo = makeButton("CHOOSE PROFILE PHOTO", theme.surface, theme.text) {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
@@ -260,21 +275,26 @@ class MainActivity : AppCompatActivity() {
             }
             startActivityForResult(intent, REQUEST_PROFILE_PHOTO)
         }
+        panel.addView(preview)
+        panel.addView(photo)
         panel.addView(username)
         panel.addView(password)
-        panel.addView(photo)
+        panel.addView(confirmPassword)
         AlertDialog.Builder(this)
             .setTitle(if (existing == null) "Create your local profile" else "Edit local profile")
             .setMessage("Your profile and password stay on this phone. No online account or cloud sync.")
             .setView(panel)
             .setPositiveButton("SAVE") { _, _ ->
                 val secret = password.text.toString().toCharArray()
+                val confirmation = confirmPassword.text.toString().toCharArray()
                 runCatching {
+                    require(secret.isEmpty() || secret.contentEquals(confirmation)) { "Passwords do not match." }
                     profileStore.save(username.text.toString(), pendingAvatarUri,
                         if (secret.isEmpty()) null else secret)
                 }.onSuccess { status.text = "Local profile saved." }
                     .onFailure { status.text = it.message ?: "Could not save profile." }
                     secret.fill('\u0000')
+                confirmation.fill('\u0000')
             }
             .setNegativeButton("CANCEL", null)
             .show()
@@ -655,6 +675,7 @@ class MainActivity : AppCompatActivity() {
                     contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
                 pendingAvatarUri = uri.toString()
+                runCatching { profilePreview?.setImageURI(uri) }
                 status.text = "Profile photo selected. Save your profile to apply it."
             }
             REQUEST_EXTENSION_IMPORT -> runCatching {
