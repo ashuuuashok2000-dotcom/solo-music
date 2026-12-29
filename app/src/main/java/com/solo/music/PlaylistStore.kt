@@ -16,7 +16,7 @@ class PlaylistStore(context: Context) : SQLiteOpenHelper(
     context.applicationContext,
     "solo_playlists.db",
     null,
-    1
+    3
 ) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -42,15 +42,60 @@ class PlaylistStore(context: Context) : SQLiteOpenHelper(
                 license TEXT NOT NULL,
                 license_url TEXT NOT NULL,
                 landing_url TEXT NOT NULL,
+                album TEXT NOT NULL DEFAULT '',
+                language TEXT NOT NULL DEFAULT '',
+                search_aliases TEXT NOT NULL DEFAULT '',
+                tags TEXT NOT NULL DEFAULT '',
                 PRIMARY KEY (playlist_id, track_id),
                 FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE
             )""".trimIndent()
         )
         db.execSQL("CREATE INDEX idx_playlist_tracks_order ON playlist_tracks(playlist_id, position)")
+        db.execSQL(
+            """CREATE TABLE liked_tracks (
+                position INTEGER PRIMARY KEY,
+                track_id TEXT NOT NULL UNIQUE,
+                title TEXT NOT NULL,
+                creator TEXT NOT NULL,
+                audio_url TEXT NOT NULL,
+                source TEXT NOT NULL,
+                license TEXT NOT NULL,
+                license_url TEXT NOT NULL,
+                landing_url TEXT NOT NULL,
+                album TEXT NOT NULL DEFAULT '',
+                language TEXT NOT NULL DEFAULT '',
+                search_aliases TEXT NOT NULL DEFAULT '',
+                tags TEXT NOT NULL DEFAULT ''
+            )""".trimIndent()
+        )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Database version 1 is the initial persistent playlist schema.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE playlist_tracks ADD COLUMN album TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE playlist_tracks ADD COLUMN language TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE playlist_tracks ADD COLUMN search_aliases TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE playlist_tracks ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
+        }
+        if (oldVersion < 3) {
+            db.execSQL(
+                """CREATE TABLE liked_tracks (
+                    position INTEGER PRIMARY KEY,
+                    track_id TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    creator TEXT NOT NULL,
+                    audio_url TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    license TEXT NOT NULL,
+                    license_url TEXT NOT NULL,
+                    landing_url TEXT NOT NULL,
+                    album TEXT NOT NULL DEFAULT '',
+                    language TEXT NOT NULL DEFAULT '',
+                    search_aliases TEXT NOT NULL DEFAULT '',
+                    tags TEXT NOT NULL DEFAULT ''
+                )""".trimIndent()
+            )
+        }
     }
 
     fun createPlaylist(name: String): Long {
@@ -103,6 +148,10 @@ class PlaylistStore(context: Context) : SQLiteOpenHelper(
             put("license", track.license)
             put("license_url", track.licenseUrl)
             put("landing_url", track.landingUrl)
+            put("album", track.album)
+            put("language", track.language)
+            put("search_aliases", track.searchAliases)
+            put("tags", track.tags)
         }
         val inserted = db.insertWithOnConflict(
             "playlist_tracks",
@@ -126,7 +175,7 @@ class PlaylistStore(context: Context) : SQLiteOpenHelper(
         val tracks = mutableListOf<MusicTrack>()
         readableDatabase.query(
             "playlist_tracks",
-            arrayOf("track_id", "title", "creator", "audio_url", "source", "license", "license_url", "landing_url"),
+            arrayOf("track_id", "title", "creator", "audio_url", "source", "license", "license_url", "landing_url", "album", "language", "search_aliases", "tags"),
             "playlist_id=?",
             arrayOf(playlistId.toString()),
             null,
@@ -142,7 +191,11 @@ class PlaylistStore(context: Context) : SQLiteOpenHelper(
                     source = cursor.getString(4),
                     license = cursor.getString(5),
                     licenseUrl = cursor.getString(6),
-                    landingUrl = cursor.getString(7)
+                    landingUrl = cursor.getString(7),
+                    album = cursor.getString(8),
+                    language = cursor.getString(9),
+                    searchAliases = cursor.getString(10),
+                    tags = cursor.getString(11)
                 )
             }
         }
@@ -174,6 +227,80 @@ class PlaylistStore(context: Context) : SQLiteOpenHelper(
         }
     }
 
+    fun listLikedTracks(): List<MusicTrack> {
+        val tracks = mutableListOf<MusicTrack>()
+        readableDatabase.query(
+            "liked_tracks",
+            arrayOf("track_id", "title", "creator", "audio_url", "source", "license", "license_url", "landing_url", "album", "language", "search_aliases", "tags"),
+            null, null, null, null, "position ASC"
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                tracks += MusicTrack(
+                    id = cursor.getString(0), title = cursor.getString(1),
+                    creator = cursor.getString(2), audioUrl = cursor.getString(3),
+                    source = cursor.getString(4), license = cursor.getString(5),
+                    licenseUrl = cursor.getString(6), landingUrl = cursor.getString(7),
+                    album = cursor.getString(8), language = cursor.getString(9),
+                    searchAliases = cursor.getString(10), tags = cursor.getString(11)
+                )
+            }
+        }
+        return tracks
+    }
+
+    fun isLiked(trackId: String): Boolean =
+        readableDatabase.query(
+            "liked_tracks", arrayOf("track_id"), "track_id=?",
+            arrayOf(trackId), null, null, null
+        ).use { it.moveToFirst() }
+
+    fun addLikedTrack(track: MusicTrack) {
+        require(track.audioUrl.startsWith("https://")) { "Only secure HTTPS audio URLs can be saved." }
+        val db = writableDatabase
+        val values = android.content.ContentValues().apply {
+            put("position", listLikedTracks().size)
+            put("track_id", track.id)
+            put("title", track.title)
+            put("creator", track.creator)
+            put("audio_url", track.audioUrl)
+            put("source", track.source)
+            put("license", track.license)
+            put("license_url", track.licenseUrl)
+            put("landing_url", track.landingUrl)
+            put("album", track.album)
+            put("language", track.language)
+            put("search_aliases", track.searchAliases)
+            put("tags", track.tags)
+        }
+        db.insertWithOnConflict("liked_tracks", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun removeLikedTrack(trackId: String) {
+        writableDatabase.delete("liked_tracks", "track_id=?", arrayOf(trackId))
+        val remaining = listLikedTracks()
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            remaining.forEachIndexed { index, track ->
+                val values = android.content.ContentValues().apply { put("position", index) }
+                db.update("liked_tracks", values, "track_id=?", arrayOf(track.id))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun toggleLikedTrack(track: MusicTrack): Boolean {
+        return if (isLiked(track.id)) {
+            removeLikedTrack(track.id)
+            false
+        } else {
+            addLikedTrack(track)
+            true
+        }
+    }
+
     fun exportPlaylist(playlistId: Long): String {
         val playlist = listPlaylists().firstOrNull { it.id == playlistId }
             ?: error("Playlist no longer exists.")
@@ -191,6 +318,10 @@ class PlaylistStore(context: Context) : SQLiteOpenHelper(
                     .put("license", track.license)
                     .put("licenseUrl", track.licenseUrl)
                     .put("landingUrl", track.landingUrl)
+                    .put("album", track.album)
+                    .put("language", track.language)
+                    .put("searchAliases", track.searchAliases)
+                    .put("tags", track.tags)
             )
         }
         item.put("tracks", tracks)
@@ -227,7 +358,11 @@ class PlaylistStore(context: Context) : SQLiteOpenHelper(
                     source = saved.optString("source").ifBlank { "Imported playlist" },
                     license = license,
                     licenseUrl = saved.optString("licenseUrl"),
-                    landingUrl = saved.optString("landingUrl")
+                    landingUrl = saved.optString("landingUrl"),
+                    album = saved.optString("album"),
+                    language = saved.optString("language"),
+                    searchAliases = saved.optString("searchAliases"),
+                    tags = saved.optString("tags")
                 )
                 runCatching { addTrack(playlistId, track) }
             }

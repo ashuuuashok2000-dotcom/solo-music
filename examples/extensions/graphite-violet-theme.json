@@ -1,0 +1,17 @@
+{
+  "manifestVersion": 1,
+  "id": "solo.community.graphite-violet",
+  "name": "Graphite Violet",
+  "version": "1.0.0",
+  "type": "theme",
+  "description": "A charcoal theme with violet highlights.",
+  "license": "CC0-1.0",
+  "permissions": [],
+  "theme": {
+    "background": "#12131A",
+    "surface": "#20222D",
+    "text": "#F5F3FF",
+    "muted": "#AAA6BA",
+    "accent": "#A78BFA"
+  }
+}
