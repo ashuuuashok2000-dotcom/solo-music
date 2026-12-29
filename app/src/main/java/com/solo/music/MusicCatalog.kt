@@ -20,6 +20,7 @@ data class MusicTrack(
 )
 
 class MusicCatalog {
+    private val extensionRuntime = ExtensionProviderRuntime()
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(25, TimeUnit.SECONDS)
@@ -160,7 +161,7 @@ class MusicCatalog {
         return tracks
     }
 
-    suspend fun search(query: String): Pair<List<MusicTrack>, List<String>> =
+    suspend fun search(query: String, extensions: List<SoloExtension> = emptyList()): Pair<List<MusicTrack>, List<String>> =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             coroutineScope {
                 val openverse = async { runCatching { searchOpenverse(query) } }
@@ -176,6 +177,9 @@ class MusicCatalog {
                     outcome.onSuccess { results += it }
                         .onFailure { errors += "$source: ${it.message ?: "unavailable"}" }
                 }
+                val (extensionTracks, extensionErrors) = extensionRuntime.searchCatalogs(query, extensions)
+                results += extensionTracks
+                errors += extensionErrors
                 SearchRanking.rank(query, results) to errors
             }
         }
