@@ -251,6 +251,11 @@ class MainActivity : AppCompatActivity() {
         page.addView(TextView(this).apply {
             text = "Find something worth listening to."; textSize = 13f; setTextColor(theme.muted)
         })
+        status = TextView(this).apply {
+            text = "Free music discovery · No ads · Local profile"
+            textSize = 10f; setTextColor(theme.muted); setPadding(0, dp(8), 0, dp(2))
+        }
+        page.addView(status)
         val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(16), 0, dp(8)) }
         listOf("Tamil", "Hindi", "Malayalam", "Telugu").forEach { language ->
             chips.addView(makeButton(language, theme.surface, theme.text) {
@@ -514,8 +519,10 @@ class MainActivity : AppCompatActivity() {
                     require(secret.isEmpty() || secret.contentEquals(confirmation)) { "Passwords do not match." }
                     profileStore.save(username.text.toString(), pendingAvatarUri,
                         if (secret.isEmpty()) null else secret)
-                }.onSuccess { status.text = "Local profile saved." }
-                    .onFailure { status.text = it.message ?: "Could not save profile." }
+                }.onSuccess {
+                    status.text = "Local profile saved."
+                    buildUi()
+                }.onFailure { status.text = it.message ?: "Could not save profile." }
                     secret.fill('\u0000')
                 confirmation.fill('\u0000')
             }
@@ -1152,7 +1159,8 @@ class MainActivity : AppCompatActivity() {
                 }
                 pendingAvatarUri = uri.toString()
                 runCatching { profilePreview?.setImageURI(uri) }
-                status.text = "Profile photo selected. Save your profile to apply it."
+                if (::status.isInitialized) status.text = "Profile photo selected. Save your profile to apply it."
+                else Toast.makeText(this, "Profile photo selected.", Toast.LENGTH_SHORT).show()
             }
             REQUEST_EXTENSION_IMPORT -> runCatching {
                 val json = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
