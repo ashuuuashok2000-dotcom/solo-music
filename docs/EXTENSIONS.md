@@ -4,7 +4,7 @@ Solo Music extensions are declarative JSON packages. They add supported data and
 
 ## Install and manage
 
-1. Open **EXTENSIONS → ADD / IMPORT** and select a JSON manifest.
+1. Open **EXTENSIONS → CREATE JSON** to start from a catalog, theme or lyrics template, edit the manifest, and install it; or choose **IMPORT FILE** to load an existing JSON manifest.
 2. Catalog and lyrics providers require an explicit **Approve network access** action. This sends the search text or track title/artist to that provider's HTTPS endpoint.
 3. Enable or disable the extension in the extension manager.
 4. Theme packs appear in **THEME** after import.
