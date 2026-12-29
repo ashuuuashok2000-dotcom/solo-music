@@ -243,7 +243,7 @@ class MainActivity : AppCompatActivity() {
                     text = item.first.lowercase().replaceFirstChar { it.uppercase() }
                     textSize = 9f
                     gravity = Gravity.CENTER
-                    setTypeface(null, if (selected) Typeface.BOLD else Typeface.MEDIUM)
+                    setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
                     setTextColor(if (selected) 0xFFFFFFFF.toInt() else t.muted)
                     letterSpacing = 0.02f
                 })
