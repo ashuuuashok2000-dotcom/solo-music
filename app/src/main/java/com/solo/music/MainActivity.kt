@@ -65,6 +65,11 @@ class MainActivity : AppCompatActivity() {
     private var lastSearchTracks: List<MusicTrack> = emptyList()
     private var currentTab = "HOME"
     private var playerOriginTab = "HOME"
+    private var detailTitle = ""
+    private var detailSubtitle = ""
+    private var detailTracks: List<MusicTrack> = emptyList()
+    private var detailArtworkUrl = ""
+    private var detailPlaylistId: Long? = null
     private lateinit var contentHost: LinearLayout
 
     private val themes = listOf(
@@ -159,7 +164,7 @@ class MainActivity : AppCompatActivity() {
                 if (!profile?.avatarUri.isNullOrBlank()) runCatching { setImageURI(Uri.parse(profile?.avatarUri)) }
                 else { setImageResource(android.R.drawable.ic_menu_myplaces); imageTintList = ColorStateList.valueOf(t.text) }
                 contentDescription = "Open local profile"
-                setOnClickListener { showProfileDialog() }
+                setOnClickListener { currentTab = "PROFILE"; buildUi() }
             })
             root.addView(header)
         }
@@ -284,6 +289,12 @@ class MainActivity : AppCompatActivity() {
             "LIBRARY" -> renderLibraryTab()
             "SETTINGS" -> renderSettingsTab()
             "PLAYER" -> renderPlayerTab()
+            "ALBUMS" -> renderAlbumsTab()
+            "ARTISTS" -> renderArtistsTab()
+            "LIKED" -> renderLikedSongsTab()
+            "PLAYLIST_DETAIL" -> renderPlaylistDetailTab()
+            "GROUP_DETAIL" -> renderGroupDetailTab()
+            "PROFILE" -> renderProfileTab()
             else -> renderHomeTab()
         }
     }
@@ -371,6 +382,7 @@ class MainActivity : AppCompatActivity() {
             currentTab = "SEARCH"
             buildUi()
         })
+        page.addView(imageBanner("https://images.unsplash.com/photo-1506157786151-b8491531f063?auto=format&fit=crop&w=900&q=85", "Liked Songs", "${playlistStore.listLikedTracks().size} tracks saved to your collection", 104) { currentTab = "LIKED"; buildUi() })
         val playlists = playlistStore.listPlaylists()
         val shortcuts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val rows = listOf(
@@ -547,7 +559,7 @@ class MainActivity : AppCompatActivity() {
             status.text = "Liked Songs collection is stored locally on this device."
         })
         val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("Playlists", "Albums", "Artists", "Languages").forEachIndexed { index, label ->
+        listOf("Playlists", "Albums", "Artists", "Liked Songs", "Languages").forEachIndexed { index, label ->
             filters.addView(TextView(this).apply {
                 text = label; textSize = 10f; gravity = Gravity.CENTER
                 setPadding(dp(10), dp(8), dp(10), dp(8))
@@ -558,6 +570,7 @@ class MainActivity : AppCompatActivity() {
                         "Albums" -> showAlbums()
                         "Artists" -> showArtists()
                         "Languages" -> showLanguages()
+                        "Liked Songs" -> { currentTab = "LIKED"; buildUi() }
                         else -> showPlaylists()
                     }
                 }
@@ -614,6 +627,91 @@ class MainActivity : AppCompatActivity() {
         contentHost.addView(page, LinearLayout.LayoutParams(-1, -1))
     }
 
+
+    private fun openTrackCollection(title: String, subtitle: String, tracks: List<MusicTrack>, artwork: String) {
+        detailTitle = title; detailSubtitle = subtitle; detailTracks = tracks; detailArtworkUrl = artwork; detailPlaylistId = null
+        currentTab = "GROUP_DETAIL"; buildUi()
+    }
+    private fun renderAlbumsTab() {
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(TextView(this).apply { text = "Albums"; textSize = 27f; setTypeface(null, Typeface.BOLD); setTextColor(theme.text); setPadding(dp(2), dp(8), 0, dp(8)) })
+        val albums = lastSearchTracks.filter { it.album.isNotBlank() }.groupBy { it.album.trim() }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
+        if (albums.isEmpty()) {
+            page.addView(imageBanner("https://images.unsplash.com/photo-1511379938547-c1f69419868d?auto=format&fit=crop&w=1000&q=85", "Albums from your discoveries", "Search music to discover album collections from provider metadata.", 190))
+            page.addView(makeButton("FIND MUSIC", theme.accent, theme.background) { currentTab = "SEARCH"; buildUi() })
+        } else albums.entries.forEachIndexed { index, entry ->
+            val art = listOf("https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?auto=format&fit=crop&w=600&q=85", "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=600&q=85", "https://images.unsplash.com/photo-1511379938547-c1f69419868d?auto=format&fit=crop&w=600&q=85")[index % 3]
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = glassBackground(theme.surface, 14); setPadding(dp(9), dp(9), dp(9), dp(9)); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }; setOnClickListener { openTrackCollection(entry.key, "Album · ${entry.value.size} tracks", entry.value, art) } }
+            val cover = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; clipToOutline = true; background = roundedBackground(theme.surface, 10) }; ArtworkLoader.load(cover, art)
+            row.addView(cover, LinearLayout.LayoutParams(dp(76), dp(76)))
+            val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
+            info.addView(TextView(this).apply { text = entry.key; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(theme.text); maxLines = 2 })
+            info.addView(TextView(this).apply { text = "Album · ${entry.value.size} tracks"; textSize = 11f; setTextColor(theme.muted); setPadding(0, dp(5), 0, 0) })
+            row.addView(info, LinearLayout.LayoutParams(0, -2, 1f)); row.addView(TextView(this).apply { text = "›"; textSize = 25f; setTextColor(theme.muted) }); page.addView(row)
+        }
+        contentHost.addView(ScrollView(this).apply { addView(page) })
+    }
+    private fun renderArtistsTab() {
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(TextView(this).apply { text = "Artists"; textSize = 27f; setTypeface(null, Typeface.BOLD); setTextColor(theme.text); setPadding(dp(2), dp(8), 0, dp(8)) })
+        val artists = lastSearchTracks.filter { it.creator.isNotBlank() && it.creator != "Unknown creator" }.groupBy { it.creator.trim() }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
+        if (artists.isEmpty()) {
+            page.addView(imageBanner("https://images.unsplash.com/photo-1516280440614-37939bbacd81?auto=format&fit=crop&w=1000&q=85", "Artists you discover", "Search for a singer or band to build this artist collection.", 190))
+            page.addView(makeButton("SEARCH ARTISTS", theme.accent, theme.background) { currentTab = "SEARCH"; buildUi() })
+        } else artists.entries.forEachIndexed { index, entry ->
+            val art = listOf("https://images.unsplash.com/photo-1516280440614-37939bbacd81?auto=format&fit=crop&w=600&q=85", "https://images.unsplash.com/photo-1506157786151-b8491531f063?auto=format&fit=crop&w=600&q=85", "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?auto=format&fit=crop&w=600&q=85")[index % 3]
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = glassBackground(theme.surface, 14); setPadding(dp(9), dp(9), dp(9), dp(9)); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }; setOnClickListener { openTrackCollection(entry.key, "Artist · ${entry.value.size} tracks", entry.value, art) } }
+            val cover = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; clipToOutline = true; background = roundedBackground(theme.surface, 40) }; ArtworkLoader.load(cover, art)
+            row.addView(cover, LinearLayout.LayoutParams(dp(76), dp(76)))
+            val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
+            info.addView(TextView(this).apply { text = entry.key; textSize = 15f; setTypeface(null, Typeface.BOLD); setTextColor(theme.text); maxLines = 2 })
+            info.addView(TextView(this).apply { text = "${entry.value.size} tracks · Artist"; textSize = 11f; setTextColor(theme.muted); setPadding(0, dp(5), 0, 0) })
+            row.addView(info, LinearLayout.LayoutParams(0, -2, 1f)); row.addView(TextView(this).apply { text = "›"; textSize = 25f; setTextColor(theme.muted) }); page.addView(row)
+        }
+        contentHost.addView(ScrollView(this).apply { addView(page) })
+    }
+    private fun renderLikedSongsTab() {
+        val tracks = playlistStore.listLikedTracks(); val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(imageBanner("https://images.unsplash.com/photo-1506157786151-b8491531f063?auto=format&fit=crop&w=1200&q=85", "Liked Songs", "${tracks.size} songs · saved privately on this device", 210))
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(makeButton("▶ PLAY ALL", theme.accent, theme.background) { if (tracks.isNotEmpty()) { playPlaylist(tracks); openNowPlaying() } }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(7) })
+        actions.addView(makeButton("SHUFFLE", theme.surface, theme.text) { if (tracks.isNotEmpty()) { playPlaylist(tracks.shuffled()); openNowPlaying() } }, LinearLayout.LayoutParams(0, -2, 1f))
+        page.addView(actions); page.addView(sectionTitle("Your favourites"))
+        if (tracks.isEmpty()) page.addView(TextView(this).apply { text = "Songs you like will appear here. Tap the heart beside any track."; textSize = 13f; setTextColor(theme.muted); setPadding(dp(3), dp(12), dp(3), dp(12)) }) else tracks.forEach { addTrackRow(page, it) }
+        contentHost.addView(ScrollView(this).apply { addView(page) })
+    }
+    private fun renderGroupDetailTab() {
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(imageBanner(detailArtworkUrl, detailTitle, detailSubtitle, 218))
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(makeButton("▶ PLAY ALL", theme.accent, theme.background) { if (detailTracks.isNotEmpty()) { playPlaylist(detailTracks); openNowPlaying() } }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(7) })
+        actions.addView(makeButton("SHUFFLE", theme.surface, theme.text) { if (detailTracks.isNotEmpty()) { playPlaylist(detailTracks.shuffled()); openNowPlaying() } }, LinearLayout.LayoutParams(0, -2, 1f))
+        page.addView(actions); page.addView(sectionTitle("Track list")); detailTracks.forEach { addTrackRow(page, it) }
+        contentHost.addView(ScrollView(this).apply { addView(page) })
+    }
+    private fun renderPlaylistDetailTab() {
+        val id = detailPlaylistId ?: return
+        val playlist = playlistStore.listPlaylists().firstOrNull { it.id == id } ?: run { currentTab = "LIBRARY"; buildUi(); return }
+        val tracks = playlistStore.getTracks(id); val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(imageBanner("https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=1200&q=85", playlist.name, "Playlist · ${tracks.size} songs · stored on this device", 218))
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(makeButton("▶ PLAY ALL", theme.accent, theme.background) { if (tracks.isNotEmpty()) { playPlaylist(tracks); openNowPlaying() } }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+        actions.addView(makeButton("SHUFFLE", theme.surface, theme.text) { if (tracks.isNotEmpty()) { playPlaylist(tracks.shuffled()); openNowPlaying() } }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+        actions.addView(makeButton("⋮", theme.surface, theme.text) { managePlaylist(id) }, LinearLayout.LayoutParams(dp(48), -2))
+        page.addView(actions); page.addView(makeButton("EXPORT PLAYLIST", theme.surface, theme.text) { exportPlaylistBackup(id) }); page.addView(sectionTitle("Track list"))
+        if (tracks.isEmpty()) page.addView(TextView(this).apply { text = "This playlist is empty. Add songs from Search."; textSize = 13f; setTextColor(theme.muted); setPadding(dp(3), dp(12), dp(3), dp(12)) }) else tracks.forEach { addTrackRow(page, it) }
+        contentHost.addView(ScrollView(this).apply { addView(page) })
+    }
+    private fun renderProfileTab() {
+        val profile = profileStore.profile(); val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(imageBanner("https://images.unsplash.com/photo-1516280440614-37939bbacd81?auto=format&fit=crop&w=1000&q=85", profile?.username ?: "Your profile", "Your private Solo Music space", 190))
+        listOf("Username" to (profile?.username ?: "Listener"), "Storage" to "This device only · no cloud account", "Your library" to "${playlistStore.listPlaylists().size} playlists · ${playlistStore.listLikedTracks().size} liked songs").forEach { (label, value) ->
+            page.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = glassBackground(theme.surface, 14); setPadding(dp(14), dp(12), dp(14), dp(12)); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }; addView(TextView(this@MainActivity).apply { text = label; textSize = 10f; setTextColor(theme.muted) }); addView(TextView(this@MainActivity).apply { text = value; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(theme.text); setPadding(0, dp(4), 0, 0) }) })
+        }
+        page.addView(makeButton("EDIT PROFILE", theme.accent, theme.background) { showProfileDialog() }); page.addView(makeButton("BACK TO HOME", theme.surface, theme.text) { currentTab = "HOME"; buildUi() })
+        contentHost.addView(ScrollView(this).apply { addView(page) })
+    }
+
     private fun renderSettingsTab() {
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.addView(TextView(this).apply {
@@ -627,7 +725,7 @@ class MainActivity : AppCompatActivity() {
         addHomeCard(page, "Appearance", "Theme: " + selectedTheme, "CHANGE THEME") { showThemePicker() }
         addHomeCard(page, "Accent colour", "Personalize highlights and controls.", "CHANGE COLOUR") { showAccentPicker() }
         addHomeCard(page, "Extensions", extensionStore.list().size.toString() + " installed · catalog, themes and lyrics", "MANAGE EXTENSIONS") { showExtensions() }
-        addHomeCard(page, "Local profile", profileStore.profile()?.username ?: "Listener", "EDIT PROFILE") { showProfileDialog() }
+        addHomeCard(page, "Local profile", profileStore.profile()?.username ?: "Listener", "OPEN PROFILE") { currentTab = "PROFILE"; buildUi() }
         page.addView(TextView(this).apply {
             text = "SOLO MUSIC  ·  FREE  ·  NO ADS"; textSize = 9f
             letterSpacing = 0.1f; gravity = Gravity.CENTER
@@ -793,15 +891,12 @@ class MainActivity : AppCompatActivity() {
         glassCard.addView(controls)
         page.addView(glassCard)
 
-        val bottom = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, 0)
-        }
-        bottom.addView(makeButton("UP NEXT · QUEUE", 0x553A8BE8, 0xFFFFFFFF.toInt()) {
-            showQueueDialog()
-        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(7) })
-        bottom.addView(makeButton("+ PLAYLIST", 0x553A8BE8, 0xFFFFFFFF.toInt()) {
-            track?.let { addTrackToPlaylist(it) }
-        }, LinearLayout.LayoutParams(0, -2, 1f))
+        val bottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, 0) }
+        bottom.addView(makeButton(if (track != null && playlistStore.isLiked(track.id)) "♥ LIKED" else "♡ LIKE", 0x553A8BE8, 0xFFFFFFFF.toInt()) {
+            track?.let { val liked = playlistStore.toggleLikedTrack(it); Toast.makeText(this@MainActivity, if (liked) "Added to Liked Songs" else "Removed from Liked Songs", Toast.LENGTH_SHORT).show(); openNowPlaying() }
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+        bottom.addView(makeButton("UP NEXT", 0x553A8BE8, 0xFFFFFFFF.toInt()) { showQueueDialog() }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+        bottom.addView(makeButton("+ PLAYLIST", 0x553A8BE8, 0xFFFFFFFF.toInt()) { track?.let { addTrackToPlaylist(it) } }, LinearLayout.LayoutParams(0, -2, 1f))
         page.addView(bottom)
         contentHost.addView(page, LinearLayout.LayoutParams(-1, -1))
     }
@@ -877,7 +972,12 @@ class MainActivity : AppCompatActivity() {
         })
         row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(TextView(this).apply {
-            text = "▶"; textSize = 19f; setTextColor(theme.accent); setPadding(dp(9), dp(6), dp(6), dp(6))
+            text = if (playlistStore.isLiked(track.id)) "♥" else "♡"; textSize = 19f
+            setTextColor(if (playlistStore.isLiked(track.id)) theme.accent else theme.muted); setPadding(dp(6), dp(6), dp(6), dp(6))
+            setOnClickListener { val liked = playlistStore.toggleLikedTrack(track); text = if (liked) "♥" else "♡"; setTextColor(if (liked) theme.accent else theme.muted) }
+        })
+        row.addView(TextView(this).apply {
+            text = "▶"; textSize = 19f; setTextColor(theme.accent); setPadding(dp(7), dp(6), dp(5), dp(6))
             setOnClickListener { playTrack(track); openNowPlaying() }
         })
         row.addView(TextView(this).apply {
@@ -1333,24 +1433,7 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showArtists() {
-        val artists = lastSearchTracks.filter { it.creator.isNotBlank() && it.creator != "Unknown creator" }
-            .groupBy { it.creator.trim() }
-            .toSortedMap(String.CASE_INSENSITIVE_ORDER)
-        if (artists.isEmpty()) {
-            status.text = "Search music first. Artist browsing appears when providers return artist metadata."
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Artists in current results")
-            .setItems(artists.map { (name, tracks) -> "$name · ${tracks.size} tracks" }.toTypedArray()) { _, index ->
-                val artist = artists.keys.elementAt(index)
-                showTrackGroup(artist, artists[artist].orEmpty())
-            }
-            .setNegativeButton("CLOSE", null)
-            .show()
-    }
-
+    private fun showArtists() { currentTab = "ARTISTS"; buildUi() }
     private fun showLanguages() {
         val languages = lastSearchTracks.filter { it.language.isNotBlank() }
             .groupBy { it.language.trim().replaceFirstChar { ch -> ch.uppercase() } }
@@ -1381,26 +1464,7 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showAlbums() {
-        val albums = lastSearchTracks.filter { it.album.isNotBlank() }
-            .groupBy { it.album.trim() }
-            .toSortedMap(String.CASE_INSENSITIVE_ORDER)
-        if (albums.isEmpty()) {
-            status.text = "Search music first. Album browsing appears when a provider supplies album metadata."
-            return
-        }
-        val names = albums.map { (name, tracks) -> "$name · ${tracks.size} tracks" }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("Albums in current results")
-            .setItems(names) { _, index ->
-                val albumName = albums.keys.elementAt(index)
-                showTrackGroup(albumName, albums[albumName].orEmpty())
-            }
-            .setNegativeButton("CLOSE", null)
-            .show()
-    }
-
-
+    private fun showAlbums() { currentTab = "ALBUMS"; buildUi() }
     private fun showThemePicker() {
         val packs = extensionStore.themePacks()
         val names = themes.map { it.name } + packs.map { it.name + " · Extension" }
@@ -1597,16 +1661,7 @@ class MainActivity : AppCompatActivity() {
         dialog.show()
     }
 
-    private fun showPlaylistDetails(playlistId: Long) {
-        val playlist = playlistStore.listPlaylists().firstOrNull { it.id == playlistId } ?: return
-        val tracks = playlistStore.getTracks(playlistId)
-        AlertDialog.Builder(this).setTitle("${playlist.name} · ${tracks.size} songs")
-            .setItems(tracks.map { it.title }.toTypedArray()) { _, which -> playPlaylist(tracks, which) }
-            .setPositiveButton("PLAY ALL") { _, _ -> playPlaylist(tracks, 0) }
-            .setNeutralButton("EXPORT") { _, _ -> exportPlaylistBackup(playlistId) }
-            .setNegativeButton("MANAGE") { _, _ -> managePlaylist(playlistId) }.show()
-    }
-
+    private fun showPlaylistDetails(playlistId: Long) { detailPlaylistId = playlistId; currentTab = "PLAYLIST_DETAIL"; buildUi() }
     private fun managePlaylist(playlistId: Long) {
         val playlist = playlistStore.listPlaylists().firstOrNull { it.id == playlistId } ?: return
         val actions = arrayOf("Rename playlist", "Remove songs", "Delete playlist")
