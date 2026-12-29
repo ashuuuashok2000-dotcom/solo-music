@@ -208,29 +208,54 @@ class MainActivity : AppCompatActivity() {
             refreshNowPlaying()
         }
         if (currentTab != "PLAYER") {
+            val activeTab = when (currentTab) {
+                "ALBUMS", "ARTISTS", "LIKED", "PLAYLIST_DETAIL", "GROUP_DETAIL", "LANGUAGES" -> "LIBRARY"
+                "PROFILE" -> "SETTINGS"
+                else -> currentTab
+            }
             val nav = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-                setPadding(dp(3), dp(7), dp(3), dp(5)); background = glassBackground(t.surface, 18)
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(dp(7), dp(7), dp(7), dp(7))
+                background = navigationGlassBackground()
+                elevation = dp(13).toFloat()
+                clipToOutline = true
             }
             listOf("HOME" to "⌂", "SEARCH" to "⌕", "LIBRARY" to "▤", "SETTINGS" to "⚙").forEach { item ->
-                val selected = currentTab == item.first
+                val selected = activeTab == item.first
                 val cell = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    background = if (selected) navigationSelectedGlassBackground() else null
+                    setPadding(dp(4), dp(7), dp(4), dp(6))
+                    isClickable = true
+                    isFocusable = true
                     setOnClickListener { currentTab = item.first; buildUi() }
                 }
                 cell.addView(TextView(this).apply {
-                    text = item.second; textSize = 21f; gravity = Gravity.CENTER
-                    setTextColor(if (selected) t.accent else t.muted)
+                    text = item.second
+                    textSize = 22f
+                    gravity = Gravity.CENTER
+                    setTextColor(if (selected) 0xFFFFFFFF.toInt() else t.muted)
+                    setShadowLayer(if (selected) 7f else 0f, 0f, 1f, 0x8878CFFF.toInt())
                 })
                 cell.addView(TextView(this).apply {
                     text = item.first.lowercase().replaceFirstChar { it.uppercase() }
-                    textSize = 9f; gravity = Gravity.CENTER
-                    setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-                    setTextColor(if (selected) t.accent else t.muted)
+                    textSize = 9f
+                    gravity = Gravity.CENTER
+                    setTypeface(null, if (selected) Typeface.BOLD else Typeface.MEDIUM)
+                    setTextColor(if (selected) 0xFFFFFFFF.toInt() else t.muted)
+                    letterSpacing = 0.02f
                 })
-                nav.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
+                nav.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    marginStart = dp(3)
+                    marginEnd = dp(3)
+                })
             }
-            root.addView(nav)
+            root.addView(nav, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(5)
+                bottomMargin = dp(3)
+            })
         }
         setContentView(root)
         renderCurrentTab()
@@ -942,6 +967,44 @@ class MainActivity : AppCompatActivity() {
         bottom.addView(makeButton("+ PLAYLIST", 0x553A8BE8, 0xFFFFFFFF.toInt()) { track?.let { addTrackToPlaylist(it) } }, LinearLayout.LayoutParams(0, -2, 1f))
         page.addView(bottom)
         contentHost.addView(page, LinearLayout.LayoutParams(-1, -1))
+    }
+
+    private fun navigationGlassBackground(): android.graphics.drawable.Drawable {
+        fun alpha(color: Int, amount: Int) = android.graphics.Color.argb(
+            amount, android.graphics.Color.red(color),
+            android.graphics.Color.green(color), android.graphics.Color.blue(color)
+        )
+        val base = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(
+            alpha(theme.surface, 238), alpha(theme.surface, 218), alpha(0xFF172C48.toInt(), 226)
+        )).apply {
+            cornerRadius = dp(25).toFloat()
+            setStroke(dp(1), 0x77FFFFFF)
+        }
+        val highlight = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0x44FFFFFF, 0x10FFFFFF, 0x03000000)).apply {
+            cornerRadius = dp(25).toFloat()
+            setStroke(dp(1), 0x22FFFFFF)
+        }
+        val innerEdge = GradientDrawable().apply {
+            setColor(android.graphics.Color.TRANSPARENT)
+            cornerRadius = dp(25).toFloat()
+            setStroke(dp(1), alpha(theme.accent, 75))
+        }
+        return android.graphics.drawable.LayerDrawable(arrayOf(base, highlight, innerEdge))
+    }
+
+    private fun navigationSelectedGlassBackground(): android.graphics.drawable.Drawable {
+        val selected = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xCC8EDBFF.toInt(), 0xCC287BD6.toInt(), 0xCC164A9D.toInt())).apply {
+            cornerRadius = dp(19).toFloat()
+            setStroke(dp(1), 0xCCFFFFFF.toInt())
+        }
+        val sheen = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0x66FFFFFF, 0x10FFFFFF)).apply {
+            cornerRadius = dp(19).toFloat()
+            setStroke(dp(1), 0x33FFFFFF)
+        }
+        return android.graphics.drawable.LayerDrawable(arrayOf(selected, sheen))
     }
 
     private fun liquidGlassBackground(): android.graphics.drawable.Drawable {
