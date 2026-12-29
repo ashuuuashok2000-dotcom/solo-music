@@ -99,10 +99,10 @@ class MainActivity : AppCompatActivity() {
         playlistStore = PlaylistStore(this)
         profileStore = LocalProfileStore(this)
         extensionStore = ExtensionStore(this)
-        connectPlayer()
         if (profileStore.hasProfile() && profileStore.profile()?.hasPassword == true) showLocalUnlockScreen()
         else if (!profileStore.hasProfile()) showOnboardingScreen()
         else buildUi()
+        connectPlayer()
     }
 
     private fun buildUi() {
@@ -957,7 +957,10 @@ class MainActivity : AppCompatActivity() {
         controllerFuture = MediaController.Builder(this, token).buildAsync()
         controllerFuture?.addListener({
             try { player = controllerFuture?.get() }
-            catch (e: Exception) { status.text = "Player unavailable: ${e.message}" }
+            catch (e: Exception) {
+                if (::status.isInitialized) status.text = "Player unavailable: ${e.message}"
+                else Toast.makeText(this, "Player unavailable.", Toast.LENGTH_SHORT).show()
+            }
         }, ContextCompat.getMainExecutor(this))
     }
 
