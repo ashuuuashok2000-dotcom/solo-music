@@ -50,7 +50,7 @@ class MainActivity : AppCompatActivity() {
         }
         val search = EditText(this).apply {
             hint = "Search songs or artists"
-            singleLine = true
+            setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setTextColor(if (dark) 0xFFFFFFFF.toInt() else 0xFF17131F.toInt())
             setHintTextColor(0xFF9993A5.toInt())
