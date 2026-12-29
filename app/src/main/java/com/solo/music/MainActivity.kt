@@ -100,8 +100,8 @@ class MainActivity : AppCompatActivity() {
         playlistStore = PlaylistStore(this)
         profileStore = LocalProfileStore(this)
         extensionStore = ExtensionStore(this)
-        if (profileStore.hasProfile() && profileStore.profile()?.hasPassword == true) showLocalUnlockScreen()
-        else showOnboardingScreen()
+        if (!profileStore.hasProfile()) showOnboardingScreen()
+        else buildUi()
         connectPlayer()
     }
 
