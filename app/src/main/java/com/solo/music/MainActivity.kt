@@ -808,8 +808,6 @@ class MainActivity : AppCompatActivity() {
             setPadding(8, 0, 8, 0)
             setTextColor(foreground)
             backgroundTintList = ColorStateList.valueOf(background)
-            insetTop = 0
-            insetBottom = 0
             stateListAnimator = null
             elevation = 0f
             setOnClickListener { action() }
