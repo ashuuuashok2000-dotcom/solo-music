@@ -16,7 +16,7 @@ class PlaylistStore(context: Context) : SQLiteOpenHelper(
     context.applicationContext,
     "solo_playlists.db",
     null,
-    1
+    2
 ) {
     override fun onConfigure(db: SQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
@@ -42,6 +42,10 @@ class PlaylistStore(context: Context) : SQLiteOpenHelper(
                 license TEXT NOT NULL,
                 license_url TEXT NOT NULL,
                 landing_url TEXT NOT NULL,
+                album TEXT NOT NULL DEFAULT '',
+                language TEXT NOT NULL DEFAULT '',
+                search_aliases TEXT NOT NULL DEFAULT '',
+                tags TEXT NOT NULL DEFAULT '',
                 PRIMARY KEY (playlist_id, track_id),
                 FOREIGN KEY (playlist_id) REFERENCES playlists(id) ON DELETE CASCADE
             )""".trimIndent()
@@ -50,7 +54,12 @@ class PlaylistStore(context: Context) : SQLiteOpenHelper(
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Database version 1 is the initial persistent playlist schema.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE playlist_tracks ADD COLUMN album TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE playlist_tracks ADD COLUMN language TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE playlist_tracks ADD COLUMN search_aliases TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE playlist_tracks ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
+        }
     }
 
     fun createPlaylist(name: String): Long {
@@ -103,6 +112,10 @@ class PlaylistStore(context: Context) : SQLiteOpenHelper(
             put("license", track.license)
             put("license_url", track.licenseUrl)
             put("landing_url", track.landingUrl)
+            put("album", track.album)
+            put("language", track.language)
+            put("search_aliases", track.searchAliases)
+            put("tags", track.tags)
         }
         val inserted = db.insertWithOnConflict(
             "playlist_tracks",
@@ -126,7 +139,7 @@ class PlaylistStore(context: Context) : SQLiteOpenHelper(
         val tracks = mutableListOf<MusicTrack>()
         readableDatabase.query(
             "playlist_tracks",
-            arrayOf("track_id", "title", "creator", "audio_url", "source", "license", "license_url", "landing_url"),
+            arrayOf("track_id", "title", "creator", "audio_url", "source", "license", "license_url", "landing_url", "album", "language", "search_aliases", "tags"),
             "playlist_id=?",
             arrayOf(playlistId.toString()),
             null,
@@ -142,7 +155,11 @@ class PlaylistStore(context: Context) : SQLiteOpenHelper(
                     source = cursor.getString(4),
                     license = cursor.getString(5),
                     licenseUrl = cursor.getString(6),
-                    landingUrl = cursor.getString(7)
+                    landingUrl = cursor.getString(7),
+                    album = cursor.getString(8),
+                    language = cursor.getString(9),
+                    searchAliases = cursor.getString(10),
+                    tags = cursor.getString(11)
                 )
             }
         }
@@ -191,6 +208,10 @@ class PlaylistStore(context: Context) : SQLiteOpenHelper(
                     .put("license", track.license)
                     .put("licenseUrl", track.licenseUrl)
                     .put("landingUrl", track.landingUrl)
+                    .put("album", track.album)
+                    .put("language", track.language)
+                    .put("searchAliases", track.searchAliases)
+                    .put("tags", track.tags)
             )
         }
         item.put("tracks", tracks)
@@ -227,7 +248,11 @@ class PlaylistStore(context: Context) : SQLiteOpenHelper(
                     source = saved.optString("source").ifBlank { "Imported playlist" },
                     license = license,
                     licenseUrl = saved.optString("licenseUrl"),
-                    landingUrl = saved.optString("landingUrl")
+                    landingUrl = saved.optString("landingUrl"),
+                    album = saved.optString("album"),
+                    language = saved.optString("language"),
+                    searchAliases = saved.optString("searchAliases"),
+                    tags = saved.optString("tags")
                 )
                 runCatching { addTrack(playlistId, track) }
             }
