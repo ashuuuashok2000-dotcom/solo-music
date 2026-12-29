@@ -39,6 +39,7 @@ class MainActivity : AppCompatActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val http = OkHttpClient()
     private val catalog = MusicCatalog()
+    private val extensionRuntime = ExtensionProviderRuntime()
     private lateinit var playlistStore: PlaylistStore
     private lateinit var profileStore: LocalProfileStore
     private lateinit var extensionStore: ExtensionStore
@@ -78,7 +79,12 @@ class MainActivity : AppCompatActivity() {
     )
     private val theme: SoloTheme
         get() {
-            val base = themes.firstOrNull { it.name == selectedTheme } ?: themes[0]
+            val extensionTheme = if (::extensionStore.isInitialized && selectedTheme.startsWith("extension:")) {
+                extensionStore.themePacks().firstOrNull { "extension:" + it.id == selectedTheme }
+            } else null
+            val base = extensionTheme?.let {
+                SoloTheme(it.name, it.background, it.surface, it.text, it.muted, it.accent, true)
+            } ?: (themes.firstOrNull { it.name == selectedTheme } ?: themes[0])
             return if (selectedAccent == 0) base else base.copy(accent = selectedAccent)
         }
 
@@ -302,29 +308,41 @@ class MainActivity : AppCompatActivity() {
 
     private fun showExtensions() {
         val installed = extensionStore.list()
-        val labels = installed.map { "${it.name} · ${it.version} · ${if (it.enabled) "ON" else "OFF"}" }.toTypedArray()
+        val labels = installed.map {
+            "${it.name} · ${it.version} · ${if (it.enabled) "ON" else "OFF"}" +
+                if (it.type in setOf("catalog", "lyrics")) " · NET ${if (it.networkApproved) "OK" else "OFF"}" else ""
+        }.toTypedArray()
         val dialog = AlertDialog.Builder(this)
             .setTitle("Solo Extensions")
             .setItems(labels) { _, index ->
                 val extension = installed[index]
-                val actions = arrayOf(
-                    if (extension.enabled) "Disable" else "Enable",
-                    "Remove",
-                    "Details"
-                )
-                AlertDialog.Builder(this).setTitle(extension.name).setItems(actions) { _, action ->
+                val actions = mutableListOf(if (extension.enabled) "Disable" else "Enable")
+                val networkAction = if (extension.type in setOf("catalog", "lyrics")) actions.size.also {
+                    actions += if (extension.networkApproved) "Revoke network access" else "Approve network access"
+                } else -1
+                val removeAction = actions.size.also { actions += "Remove" }
+                val detailsAction = actions.size.also { actions += "Details" }
+                AlertDialog.Builder(this).setTitle(extension.name).setItems(actions.toTypedArray()) { _, action ->
                     when (action) {
                         0 -> runCatching { extensionStore.setEnabled(extension.id, !extension.enabled) }
                             .onSuccess { status.text = "Extension setting updated." }
                             .onFailure { status.text = it.message ?: "Update failed." }
-                        1 -> AlertDialog.Builder(this).setTitle("Remove extension?")
+                        networkAction -> AlertDialog.Builder(this)
+                            .setTitle(if (extension.networkApproved) "Revoke network access?" else "Allow network access?")
+                            .setMessage("This extension can send your search text to its configured HTTPS provider. Only approve extensions from sources you trust.")
+                            .setPositiveButton(if (extension.networkApproved) "REVOKE" else "ALLOW") { _, _ ->
+                                runCatching { extensionStore.setNetworkApproved(extension.id, !extension.networkApproved) }
+                                    .onSuccess { status.text = "Network permission updated." }
+                                    .onFailure { status.text = it.message ?: "Permission update failed." }
+                            }.setNegativeButton("CANCEL", null).show()
+                        removeAction -> AlertDialog.Builder(this).setTitle("Remove extension?")
                             .setMessage("Remove ${extension.name} from this device?")
                             .setPositiveButton("REMOVE") { _, _ ->
                                 extensionStore.remove(extension.id)
                                 status.text = "Extension removed."
                             }.setNegativeButton("CANCEL", null).show()
-                        2 -> AlertDialog.Builder(this).setTitle(extension.name)
-                            .setMessage("${extension.description}\n\nType: ${extension.type}\nVersion: ${extension.version}\nLicense: ${extension.license}\n\nDeclarative manifest only; no downloaded code is executed.")
+                        detailsAction -> AlertDialog.Builder(this).setTitle(extension.name)
+                            .setMessage("${extension.description}\n\nType: ${extension.type}\nVersion: ${extension.version}\nLicense: ${extension.license}\nNetwork permission: ${if (extension.networkApproved) "approved" else "not approved"}\n\nDownloaded code is never executed.")
                             .setPositiveButton("CLOSE", null).show()
                     }
                 }.setNegativeButton("CANCEL", null).show()
@@ -391,11 +409,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showThemePicker() {
-        val names = themes.map { it.name }.toTypedArray()
+        val packs = extensionStore.themePacks()
+        val names = themes.map { it.name } + packs.map { it.name + " · Extension" }
+        val keys = themes.map { it.name } + packs.map { "extension:" + it.id }
         AlertDialog.Builder(this)
             .setTitle("Choose your Solo theme")
-            .setSingleChoiceItems(names, themes.indexOfFirst { it.name == selectedTheme }) { dialog, which ->
-                selectedTheme = themes[which].name
+            .setItems(names.toTypedArray()) { dialog, which ->
+                selectedTheme = keys[which]
                 getSharedPreferences("solo_settings", MODE_PRIVATE)
                     .edit().putString("theme", selectedTheme).apply()
                 dialog.dismiss()
@@ -439,7 +459,7 @@ class MainActivity : AppCompatActivity() {
         results.removeAllViews()
         scope.launch {
             try {
-                val (tracks, errors) = catalog.search(query)
+                val (tracks, errors) = catalog.search(query, extensionStore.enabledCatalogs())
                 results.removeAllViews()
                 status.text = if (tracks.isEmpty()) {
                     "No verified open-license tracks found. " + errors.joinToString(" · ")
@@ -481,10 +501,14 @@ class MainActivity : AppCompatActivity() {
                         openExternalLink("License", track.licenseUrl)
                     }
                     val add = makeButton("+ LIST", theme.surface, theme.text) { addTrackToPlaylist(track) }
+                    val lyrics = makeButton("LYRICS", theme.surface, theme.text) { showLyrics(track) }
                     actions.addView(play, LinearLayout.LayoutParams(0, -2, 1f))
                     actions.addView(source, LinearLayout.LayoutParams(0, -2, 1f))
                     actions.addView(license, LinearLayout.LayoutParams(0, -2, 1f))
                     actions.addView(add, LinearLayout.LayoutParams(0, -2, 1f))
+                    if (extensionStore.enabledLyricsProviders().isNotEmpty()) {
+                        actions.addView(lyrics, LinearLayout.LayoutParams(0, -2, 1f))
+                    }
                     card.addView(title)
                     card.addView(details)
                     card.addView(actions)
@@ -495,6 +519,40 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 status.text = "Search error: ${e.message ?: "Unknown error"}"
+            }
+        }
+    }
+
+
+    private fun showLyrics(track: MusicTrack) {
+        val providers = extensionStore.enabledLyricsProviders()
+        if (providers.isEmpty()) {
+            status.text = "No approved lyrics provider installed."
+            return
+        }
+        status.text = "Checking licensed lyrics providers..."
+        scope.launch {
+            var found: ExtensionLyrics? = null
+            val errors = mutableListOf<String>()
+            for (provider in providers) {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { extensionRuntime.fetchLicensedLyrics(provider, track) }
+                }
+                result.onSuccess { found = it; return@onSuccess }
+                    .onFailure { errors += "${provider.name}: ${it.message ?: "unavailable"}" }
+                if (found != null) break
+            }
+            val lyrics = found
+            if (lyrics == null) {
+                status.text = "No licensed lyrics available. " + errors.joinToString(" · ")
+            } else {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Lyrics · ${track.title}")
+                    .setMessage("${lyrics.text}\n\nProvider: ${lyrics.provider}\nLicense: ${lyrics.license}")
+                    .setPositiveButton("LICENSE") { _, _ -> openExternalLink("Lyrics license", lyrics.licenseUrl) }
+                    .setNegativeButton("CLOSE", null)
+                    .show()
+                status.text = "Licensed lyrics loaded from ${lyrics.provider}."
             }
         }
     }
@@ -682,8 +740,13 @@ class MainActivity : AppCompatActivity() {
                 val json = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                     ?: error("Could not read extension manifest.")
                 extensionStore.installManifest(json)
-            }.onSuccess { extension -> status.text = "Installed ${extension.name}. It is registered but cannot execute downloaded code." }
-                .onFailure { status.text = it.message ?: "Extension import failed." }
+            }.onSuccess { extension ->
+                status.text = if (extension.type in setOf("catalog", "lyrics")) {
+                    "Installed ${extension.name}. Open EXTENSIONS and approve its network permission to use it."
+                } else if (extension.type == "theme") {
+                    "Installed ${extension.name}. Open THEME to apply it."
+                } else "Installed ${extension.name}."
+            }.onFailure { status.text = it.message ?: "Extension import failed." }
             REQUEST_IMPORT_PLAYLIST -> runCatching {
                 val json = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                     ?: error("Could not read selected file.")
