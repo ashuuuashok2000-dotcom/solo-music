@@ -217,10 +217,14 @@ class MainActivity : AppCompatActivity() {
             val nav = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                setPadding(dp(7), dp(7), dp(7), dp(7))
+                setPadding(dp(8), dp(7), dp(8), dp(7))
                 background = navigationGlassBackground()
-                elevation = dp(13).toFloat()
+                elevation = dp(18).toFloat()
                 clipToOutline = true
+                alpha = 0f
+                translationY = dp(12).toFloat()
+                animate().alpha(1f).translationY(0f).setDuration(360)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.7f)).start()
             }
             listOf("HOME" to "⌂", "SEARCH" to "⌕", "LIBRARY" to "▤", "SETTINGS" to "⚙").forEach { item ->
                 val selected = activeTab == item.first
@@ -228,30 +232,52 @@ class MainActivity : AppCompatActivity() {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
                     background = if (selected) navigationSelectedGlassBackground() else null
-                    setPadding(dp(4), dp(7), dp(4), dp(6))
+                    setPadding(dp(5), dp(7), dp(5), dp(6))
                     isClickable = true
                     isFocusable = true
-                    setOnClickListener { currentTab = item.first; buildUi() }
+                    scaleX = if (selected) 1f else 0.97f
+                    scaleY = if (selected) 1f else 0.97f
+                    setOnClickListener {
+                        if (currentTab != item.first) {
+                            animate().cancel()
+                            animate().scaleX(0.94f).scaleY(0.94f).setDuration(75)
+                                .withEndAction {
+                                    currentTab = item.first
+                                    buildUi()
+                                }.start()
+                        }
+                    }
                 }
-                cell.addView(TextView(this).apply {
+                val icon = TextView(this).apply {
                     text = item.second
-                    textSize = 22f
+                    textSize = 23f
                     gravity = Gravity.CENTER
                     setTextColor(if (selected) 0xFFFFFFFF.toInt() else t.muted)
-                    setShadowLayer(if (selected) 7f else 0f, 0f, 1f, 0x8878CFFF.toInt())
-                })
+                    setShadowLayer(if (selected) 9f else 0f, 0f, 1f, 0x8878CFFF.toInt())
+                }
+                cell.addView(icon)
                 cell.addView(TextView(this).apply {
                     text = item.first.lowercase().replaceFirstChar { it.uppercase() }
                     textSize = 9f
                     gravity = Gravity.CENTER
                     setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
                     setTextColor(if (selected) 0xFFFFFFFF.toInt() else t.muted)
-                    letterSpacing = 0.02f
+                    letterSpacing = 0.025f
                 })
                 nav.addView(cell, LinearLayout.LayoutParams(0, -2, 1f).apply {
                     marginStart = dp(3)
                     marginEnd = dp(3)
                 })
+                if (selected) {
+                    cell.alpha = 0f
+                    cell.translationY = dp(5).toFloat()
+                    cell.animate().alpha(1f).translationY(0f).setDuration(420)
+                        .setInterpolator(android.view.animation.OvershootInterpolator(1.15f)).start()
+                    icon.scaleX = 0.72f
+                    icon.scaleY = 0.72f
+                    icon.animate().scaleX(1f).scaleY(1f).setStartDelay(70).setDuration(430)
+                        .setInterpolator(android.view.animation.OvershootInterpolator(1.8f)).start()
+                }
             }
             root.addView(nav, LinearLayout.LayoutParams(-1, -2).apply {
                 topMargin = dp(5)
@@ -1045,36 +1071,39 @@ class MainActivity : AppCompatActivity() {
             android.graphics.Color.green(color), android.graphics.Color.blue(color)
         )
         val base = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(
-            alpha(theme.surface, 238), alpha(theme.surface, 218), alpha(0xFF172C48.toInt(), 226)
+            alpha(0xFF17202F.toInt(), 238),
+            alpha(theme.surface, 224),
+            alpha(0xFF263B58.toInt(), 230)
         )).apply {
-            cornerRadius = dp(25).toFloat()
-            setStroke(dp(1), 0x77FFFFFF)
+            cornerRadius = dp(27).toFloat()
+            setStroke(dp(1), 0x99FFFFFF.toInt())
         }
-        val highlight = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0x44FFFFFF, 0x10FFFFFF, 0x03000000)).apply {
-            cornerRadius = dp(25).toFloat()
-            setStroke(dp(1), 0x22FFFFFF)
+        val topSheen = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0x44FFFFFF, 0x12FFFFFF, 0x00FFFFFF)).apply {
+            cornerRadius = dp(27).toFloat()
         }
         val innerEdge = GradientDrawable().apply {
-            setColor(android.graphics.Color.TRANSPARENT)
-            cornerRadius = dp(25).toFloat()
-            setStroke(dp(1), alpha(theme.accent, 75))
+            cornerRadius = dp(26).toFloat()
+            setStroke(dp(1), 0x2279CFFF)
         }
-        return android.graphics.drawable.LayerDrawable(arrayOf(base, highlight, innerEdge))
+        return android.graphics.drawable.LayerDrawable(arrayOf(base, topSheen, innerEdge))
     }
 
     private fun navigationSelectedGlassBackground(): android.graphics.drawable.Drawable {
         val selected = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xCC8EDBFF.toInt(), 0xCC287BD6.toInt(), 0xCC164A9D.toInt())).apply {
-            cornerRadius = dp(19).toFloat()
-            setStroke(dp(1), 0xCCFFFFFF.toInt())
+            intArrayOf(0xDDA6E8FF.toInt(), 0xD95B9FE8.toInt(), 0xD92C63B8.toInt())).apply {
+            cornerRadius = dp(20).toFloat()
+            setStroke(dp(1), 0xEEFFFFFF.toInt())
         }
         val sheen = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0x66FFFFFF, 0x10FFFFFF)).apply {
-            cornerRadius = dp(19).toFloat()
-            setStroke(dp(1), 0x33FFFFFF)
+            intArrayOf(0x77FFFFFF, 0x20FFFFFF, 0x00FFFFFF)).apply {
+            cornerRadius = dp(20).toFloat()
         }
-        return android.graphics.drawable.LayerDrawable(arrayOf(selected, sheen))
+        val bottomGlow = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+            intArrayOf(0x0037B9FF, 0x3337B9FF)).apply {
+            cornerRadius = dp(20).toFloat()
+        }
+        return android.graphics.drawable.LayerDrawable(arrayOf(selected, bottomGlow, sheen))
     }
 
     private fun liquidGlassBackground(): android.graphics.drawable.Drawable {
