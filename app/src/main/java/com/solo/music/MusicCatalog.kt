@@ -90,6 +90,7 @@ class MusicCatalog {
             .addQueryParameter("fl[]", "title")
             .addQueryParameter("fl[]", "creator")
             .addQueryParameter("fl[]", "licenseurl")
+            .addQueryParameter("fl[]", "rights")
             .addQueryParameter("rows", "40")
             .addQueryParameter("page", "1")
             .addQueryParameter("output", "json")
@@ -102,8 +103,10 @@ class MusicCatalog {
             val item = docs.optJSONObject(i) ?: continue
             val identifier = item.optString("identifier").trim()
             val licenseUrl = item.optString("licenseurl").lowercase()
+            val rights = item.optString("rights").lowercase()
             if (identifier.isBlank()) continue
-            val reusable = licenseUrl.contains("creativecommons.org/licenses/by/") ||
+            val reusable = rights.contains("public domain") ||
+                licenseUrl.contains("creativecommons.org/licenses/by/") ||
                 licenseUrl.contains("creativecommons.org/licenses/by-sa/") ||
                 licenseUrl.contains("creativecommons.org/publicdomain/zero/") ||
                 licenseUrl.contains("creativecommons.org/publicdomain/mark/")
