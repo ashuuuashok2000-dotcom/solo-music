@@ -40,6 +40,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var root: LinearLayout
     private lateinit var searchInput: EditText
     private var selectedTheme = "Midnight"
+    private var selectedAccent = 0
 
     private val themes = listOf(
         SoloTheme("Midnight", 0xFF101018.toInt(), 0xFF1C1B27.toInt(), 0xFFFFFFFF.toInt(), 0xFFB8B2C7.toInt(), 0xFFB78CFF.toInt(), true),
@@ -48,13 +49,25 @@ class MainActivity : AppCompatActivity() {
         SoloTheme("Sunset", 0xFF241410.toInt(), 0xFF382019.toInt(), 0xFFFFF4ED.toInt(), 0xFFD9B7A7.toInt(), 0xFFFF9A65.toInt(), true),
         SoloTheme("Light", 0xFFF5F3FA.toInt(), 0xFFFFFFFF.toInt(), 0xFF17131F.toInt(), 0xFF716B7A.toInt(), 0xFF7952B8.toInt(), false)
     )
+    private val accentOptions = linkedMapOf(
+        "Theme default" to 0,
+        "Purple" to 0xFFB78CFF.toInt(),
+        "Cyan" to 0xFF35C8D0.toInt(),
+        "Green" to 0xFF73D69A.toInt(),
+        "Orange" to 0xFFFF9A65.toInt(),
+        "Pink" to 0xFFFF75B5.toInt()
+    )
     private val theme: SoloTheme
-        get() = themes.firstOrNull { it.name == selectedTheme } ?: themes[0]
+        get() {
+            val base = themes.firstOrNull { it.name == selectedTheme } ?: themes[0]
+            return if (selectedAccent == 0) base else base.copy(accent = selectedAccent)
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        selectedTheme = getSharedPreferences("solo_settings", MODE_PRIVATE)
-            .getString("theme", "Midnight") ?: "Midnight"
+        val prefs = getSharedPreferences("solo_settings", MODE_PRIVATE)
+        selectedTheme = prefs.getString("theme", "Midnight") ?: "Midnight"
+        selectedAccent = prefs.getInt("accent", 0)
         buildUi()
         connectPlayer()
     }
@@ -78,14 +91,11 @@ class MainActivity : AppCompatActivity() {
             setTextColor(t.text)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        val themeButton = Button(this).apply {
-            text = "THEME"
-            setTextColor(t.text)
-            backgroundTintList = ColorStateList.valueOf(t.surface)
-            setOnClickListener { showThemePicker() }
-        }
+        val themeButton = makeButton("THEME", t.surface, t.text) { showThemePicker() }
+        val accentButton = makeButton("COLOUR", t.surface, t.text) { showAccentPicker() }
         header.addView(title)
         header.addView(themeButton)
+        header.addView(accentButton)
 
         val subtitle = TextView(this).apply {
             text = "Your music. Your colours. Your control."
@@ -115,9 +125,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(t.muted)
             setPadding(0, 12, 0, 12)
         }
-        results = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
+        results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(results) }
         root.addView(header)
         root.addView(subtitle)
@@ -148,10 +156,26 @@ class MainActivity : AppCompatActivity() {
         val names = themes.map { it.name }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle("Choose your Solo theme")
-            .setSingleChoiceItems(names, themes.indexOf(theme)) { dialog, which ->
+            .setSingleChoiceItems(names, themes.indexOfFirst { it.name == selectedTheme }) { dialog, which ->
                 selectedTheme = themes[which].name
                 getSharedPreferences("solo_settings", MODE_PRIVATE)
                     .edit().putString("theme", selectedTheme).apply()
+                dialog.dismiss()
+                buildUi()
+            }
+            .setNegativeButton("CANCEL", null)
+            .show()
+    }
+
+    private fun showAccentPicker() {
+        val names = accentOptions.keys.toTypedArray()
+        val selectedIndex = accentOptions.values.indexOf(selectedAccent).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("Choose accent colour")
+            .setSingleChoiceItems(names, selectedIndex) { dialog, which ->
+                selectedAccent = accentOptions.values.elementAt(which)
+                getSharedPreferences("solo_settings", MODE_PRIVATE)
+                    .edit().putInt("accent", selectedAccent).apply()
                 dialog.dismiss()
                 buildUi()
             }
