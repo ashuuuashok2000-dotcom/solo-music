@@ -16,7 +16,11 @@ data class MusicTrack(
     val source: String,
     val license: String,
     val licenseUrl: String,
-    val landingUrl: String
+    val landingUrl: String,
+    val album: String = "",
+    val language: String = "",
+    val searchAliases: String = "",
+    val tags: String = ""
 )
 
 class MusicCatalog {
@@ -58,7 +62,13 @@ class MusicCatalog {
                 source = "Openverse · ${item.optString("provider").ifBlank { item.optString("source") }}",
                 license = "CC ${license.uppercase()}",
                 licenseUrl = item.optString("license_url"),
-                landingUrl = item.optString("foreign_landing_url")
+                landingUrl = item.optString("foreign_landing_url"),
+                album = item.optJSONObject("audio_set")?.optString("title").orEmpty(),
+                language = item.optString("language"),
+                searchAliases = item.optString("title"),
+                tags = (0 until (item.optJSONArray("tags")?.length() ?: 0))
+                    .mapNotNull { item.optJSONArray("tags")?.optJSONObject(it)?.optString("name") }
+                    .joinToString(" ")
             )
         }
         return tracks
@@ -114,7 +124,11 @@ class MusicCatalog {
                     source = "Internet Archive",
                     license = licenseText.ifBlank { "Verified open license" },
                     licenseUrl = licenseUrl,
-                    landingUrl = "https://archive.org/details/$identifier"
+                    landingUrl = "https://archive.org/details/$identifier",
+                    album = meta.optString("album"),
+                    language = meta.optString("language"),
+                    searchAliases = meta.optString("title"),
+                    tags = meta.optString("subject")
                 )
             } catch (_: Exception) {
                 // One unavailable or unlicensed archive item must not cancel the other results.
@@ -155,7 +169,10 @@ class MusicCatalog {
                 source = "Wikimedia Commons",
                 license = licenseName.ifBlank { "Verified open license" },
                 licenseUrl = metadataValue("LicenseUrl"),
-                landingUrl = info.optString("descriptionurl")
+                landingUrl = info.optString("descriptionurl"),
+                language = metadataValue("Language"),
+                searchAliases = title,
+                tags = metadataValue("Categories")
             )
         }
         return tracks
