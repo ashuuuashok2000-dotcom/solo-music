@@ -136,11 +136,11 @@ class MusicCatalog {
             val metadata = info.optJSONObject("extmetadata") ?: continue
             fun metadataValue(key: String): String {
                 val raw = metadata.optJSONObject(key)?.optString("value").orEmpty()
-                return android.text.Html.fromHtml(raw, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim()
+                return android.text.Html.fromHtml(raw).toString().trim()
             }
             val licenseName = metadataValue("LicenseShortName")
             val licenseLower = licenseName.lowercase()
-            val allowed = licenseLower.contains("cc by") || licenseLower.contains("cc0") || licenseLower.contains("public domain")
+            val allowed = licenseLower.matches(Regex("""cc by(?:-sa)?(?:\\s|$).*""")) || licenseLower.contains("cc0") || licenseLower.contains("public domain")
             if (!allowed) continue
             val title = page.optString("title").removePrefix("File:").ifBlank { "Untitled audio" }
             val creator = metadataValue("Artist").ifBlank { "Unknown creator" }
