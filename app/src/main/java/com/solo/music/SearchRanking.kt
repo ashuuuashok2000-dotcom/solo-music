@@ -52,7 +52,7 @@ object SearchRanking {
                         else -> "english" in combined
                     }
                     if (matches) score += 700 else score -= 250
-                } else if (tamilQuery && isTamil) score += 250
+                } else if (isTamil) score += if (tamilQuery) 250 else 65
                 score
             }.thenBy { it.title.lowercase(Locale.ROOT) }
         )
