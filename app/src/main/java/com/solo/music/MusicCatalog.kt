@@ -1,0 +1,133 @@
+package com.solo.music
+
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+
+data class MusicTrack(
+    val id: String,
+    val title: String,
+    val creator: String,
+    val audioUrl: String,
+    val source: String,
+    val license: String,
+    val licenseUrl: String,
+    val landingUrl: String
+)
+
+class MusicCatalog {
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .callTimeout(30, TimeUnit.SECONDS)
+        .build()
+
+    private fun get(url: String): String {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "SoloMusic/1.0 (Android)")
+            .build()
+        return client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) error("HTTP ${response.code}")
+            response.body?.string() ?: error("Empty response")
+        }
+    }
+
+    fun searchOpenverse(query: String): List<MusicTrack> {
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val json = JSONObject(get("https://api.openverse.org/v1/audio/?q=$encoded&page_size=20&mature=false"))
+        val items = json.optJSONArray("results") ?: return emptyList()
+        val tracks = mutableListOf<MusicTrack>()
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            val license = item.optString("license").lowercase()
+            val isOpenLicense = license == "by" || license == "by-sa" ||
+                license == "cc0" || license == "pdm" || license == "publicdomain"
+            val audioUrl = item.optString("url")
+            if (!isOpenLicense || !audioUrl.startsWith("https://")) continue
+            tracks += MusicTrack(
+                id = "openverse:${item.optString("id")}",
+                title = item.optString("title").ifBlank { "Untitled audio" },
+                creator = item.optString("creator").ifBlank { "Unknown creator" },
+                audioUrl = audioUrl,
+                source = "Openverse · ${item.optString("provider").ifBlank { item.optString("source") }}",
+                license = "CC ${license.uppercase()}",
+                licenseUrl = item.optString("license_url"),
+                landingUrl = item.optString("foreign_landing_url")
+            )
+        }
+        return tracks
+    }
+
+    fun searchInternetArchive(query: String): List<MusicTrack> {
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val url = "https://archive.org/advancedsearch.php?q=mediatype%3Aaudio%20AND%20(title%3A%22$encoded%22%20OR%20creator%3A%22$encoded%22)&fl[]=identifier,title,creator&rows=30&page=1&output=json"
+        val json = JSONObject(get(url))
+        val docs = json.optJSONObject("response")?.optJSONArray("docs") ?: return emptyList()
+        val tracks = mutableListOf<MusicTrack>()
+        for (i in 0 until docs.length()) {
+            val item = docs.optJSONObject(i) ?: continue
+            val identifier = item.optString("identifier")
+            if (identifier.isBlank()) continue
+            try {
+                val metadata = JSONObject(get("https://archive.org/metadata/$identifier"))
+                val meta = metadata.optJSONObject("metadata") ?: continue
+                val licenseUrl = meta.optString("licenseurl").ifBlank { meta.optString("license_url") }
+                val rights = meta.optString("rights")
+                val licenseText = meta.optString("license").ifBlank { rights }
+                val normalized = licenseUrl.lowercase()
+                val rightsLower = rights.lowercase()
+                val isOpenLicense = normalized.contains("creativecommons.org/licenses/by/") ||
+                    normalized.contains("creativecommons.org/licenses/by-sa/") ||
+                    normalized.contains("creativecommons.org/publicdomain/zero/") ||
+                    normalized.contains("creativecommons.org/publicdomain/mark/") ||
+                    rightsLower.contains("public domain")
+                if (!isOpenLicense) continue
+
+                val files = metadata.optJSONArray("files") ?: continue
+                var audioUrl: String? = null
+                for (j in 0 until files.length()) {
+                    val file = files.optJSONObject(j) ?: continue
+                    val name = file.optString("name")
+                    val format = file.optString("format").lowercase()
+                    val supported = format.contains("mp3") || format.contains("ogg") ||
+                        format.contains("mpeg") || name.endsWith(".mp3", true) ||
+                        name.endsWith(".ogg", true) || name.endsWith(".m4a", true) ||
+                        name.endsWith(".opus", true) || name.endsWith(".flac", true)
+                    if (supported && !name.contains("__ia_thumb")) {
+                        val encodedName = URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+                        audioUrl = "https://archive.org/download/$identifier/$encodedName"
+                        break
+                    }
+                }
+                val playableUrl = audioUrl ?: continue
+                tracks += MusicTrack(
+                    id = "archive:$identifier",
+                    title = item.optString("title").ifBlank { identifier },
+                    creator = item.optString("creator").ifBlank { "Unknown creator" },
+                    audioUrl = playableUrl,
+                    source = "Internet Archive",
+                    license = licenseText.ifBlank { "Verified open license" },
+                    licenseUrl = licenseUrl,
+                    landingUrl = "https://archive.org/details/$identifier"
+                )
+            } catch (_: Exception) {
+                // One unavailable or unlicensed archive item must not cancel the other results.
+            }
+        }
+        return tracks
+    }
+
+    suspend fun search(query: String): Pair<List<MusicTrack>, List<String>> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val errors = mutableListOf<String>()
+            val results = mutableListOf<MusicTrack>()
+            try { results += searchOpenverse(query) }
+            catch (e: Exception) { errors += "Openverse: ${e.message ?: "unavailable"}" }
+            try { results += searchInternetArchive(query) }
+            catch (e: Exception) { errors += "Internet Archive: ${e.message ?: "unavailable"}" }
+            results.distinctBy { it.id } to errors
+        }
+}
