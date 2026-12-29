@@ -63,6 +63,7 @@ class MainActivity : AppCompatActivity() {
     private var currentTrack: MusicTrack? = null
     private var lastSearchTracks: List<MusicTrack> = emptyList()
     private var currentTab = "HOME"
+    private var playerOriginTab = "HOME"
     private lateinit var contentHost: LinearLayout
 
     private val themes = listOf(
@@ -109,58 +110,62 @@ class MainActivity : AppCompatActivity() {
         val t = theme
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(12), dp(18), dp(8))
+            setPadding(dp(16), dp(10), dp(16), dp(8))
             setBackgroundColor(t.background)
         }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(4), 0, dp(12))
-        }
-        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        brand.addView(TextView(this).apply {
-            text = "SOLO MUSIC"; textSize = 21f; letterSpacing = 0.08f
-            setTypeface(null, Typeface.BOLD); setTextColor(t.text)
-        })
-        brand.addView(TextView(this).apply {
-            text = "YOUR MUSIC. YOUR WAY."; textSize = 9f
-            letterSpacing = 0.12f; setTextColor(t.muted)
-        })
-        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        val profile = profileStore.profile()
-        val avatar = ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL; setColor(t.surface); setStroke(dp(1), t.accent)
+        if (currentTab != "PLAYER") {
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(2), dp(5), dp(2), dp(14))
             }
-            clipToOutline = true
-            if (!profile?.avatarUri.isNullOrBlank()) runCatching { setImageURI(Uri.parse(profile?.avatarUri)) }
-            else { setImageResource(android.R.drawable.ic_menu_myplaces); imageTintList = ColorStateList.valueOf(t.text) }
-            contentDescription = "Open local profile"
-            setOnClickListener { showProfileDialog() }
+            val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            brand.addView(TextView(this).apply {
+                text = "SOLO"; textSize = 23f; letterSpacing = 0.08f
+                setTypeface(null, Typeface.BOLD); setTextColor(t.text)
+            })
+            brand.addView(TextView(this).apply {
+                text = "MUSIC FOR YOUR MOMENTS"; textSize = 9f
+                letterSpacing = 0.13f; setTextColor(t.muted)
+            })
+            header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+            val profile = profileStore.profile()
+            header.addView(ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL; setColor(t.surface); setStroke(dp(1), t.accent)
+                }
+                clipToOutline = true
+                if (!profile?.avatarUri.isNullOrBlank()) runCatching { setImageURI(Uri.parse(profile?.avatarUri)) }
+                else { setImageResource(android.R.drawable.ic_menu_myplaces); imageTintList = ColorStateList.valueOf(t.text) }
+                contentDescription = "Open local profile"
+                setOnClickListener { showProfileDialog() }
+            })
+            root.addView(header)
         }
-        header.addView(avatar)
-        root.addView(header)
-
         contentHost = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
         }
         root.addView(contentHost)
-
-        if (currentTrack != null || (player?.mediaItemCount ?: 0) > 0) {
+        if (currentTab != "PLAYER" && currentTrack != null) {
             val mini = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(9), dp(8), dp(9)); background = glassBackground(t.surface, 16)
+                setPadding(dp(9), dp(8), dp(8), dp(8))
+                background = glassBackground(t.surface, 14)
+                isClickable = true; isFocusable = true
+                setOnClickListener { openNowPlaying() }
             }
             mini.addView(TextView(this).apply {
-                text = "♫"; textSize = 23f; gravity = Gravity.CENTER
-                setTextColor(t.background); background = roundedBackground(t.accent, 10)
-            }, LinearLayout.LayoutParams(dp(42), dp(42)))
-            val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, dp(6), 0) }
+                text = "♫"; textSize = 22f; gravity = Gravity.CENTER
+                setTextColor(0xFFFFFFFF.toInt())
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(t.accent, 0xFF34304D.toInt())).apply { cornerRadius = dp(9).toFloat() }
+            }, LinearLayout.LayoutParams(dp(44), dp(44)))
+            val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, dp(5), 0) }
             nowPlayingTitle = TextView(this).apply {
-                text = currentTrack?.title ?: "NOW PLAYING"; textSize = 12f
+                text = currentTrack?.title ?: "Nothing playing"; textSize = 12f
                 setTypeface(null, Typeface.BOLD); setTextColor(t.text); maxLines = 1
             }
             nowPlayingArtist = TextView(this).apply {
@@ -169,42 +174,39 @@ class MainActivity : AppCompatActivity() {
             }
             info.addView(nowPlayingTitle); info.addView(nowPlayingArtist)
             mini.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-            mini.addView(makeButton("Ⅱ", t.accent, t.background) {
-                player?.let { if (it.isPlaying) it.pause() else it.play() }
+            mini.addView(TextView(this).apply {
+                text = if (player?.isPlaying == true) "Ⅱ" else "▶"
+                textSize = 22f; setTextColor(t.text); setPadding(dp(10), dp(5), dp(10), dp(5))
+                setOnClickListener { player?.let { p -> if (p.isPlaying) p.pause() else p.play() }; buildUi() }
             })
-            root.addView(mini)
-            val playback = LinearLayout(this).apply { gravity = Gravity.CENTER }
-            shuffleButton = makeButton("SHUFFLE", t.surface, t.text) {
-                shuffleEnabled = !shuffleEnabled; player?.shuffleModeEnabled = shuffleEnabled; refreshPlaybackLabels()
+            root.addView(mini, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+            refreshNowPlaying()
+        }
+        if (currentTab != "PLAYER") {
+            val nav = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+                setPadding(dp(3), dp(7), dp(3), dp(5)); background = glassBackground(t.surface, 18)
             }
-            repeatButton = makeButton("REPEAT", t.surface, t.text) {
-                repeatMode = when (repeatMode) {
-                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                    else -> Player.REPEAT_MODE_OFF
+            listOf("HOME" to "⌂", "SEARCH" to "⌕", "LIBRARY" to "▤", "SETTINGS" to "⚙").forEach { item ->
+                val selected = currentTab == item.first
+                val cell = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                    setOnClickListener { currentTab = item.first; buildUi() }
                 }
-                player?.repeatMode = repeatMode; refreshPlaybackLabels()
+                cell.addView(TextView(this).apply {
+                    text = item.second; textSize = 21f; gravity = Gravity.CENTER
+                    setTextColor(if (selected) t.accent else t.muted)
+                })
+                cell.addView(TextView(this).apply {
+                    text = item.first.lowercase().replaceFirstChar { it.uppercase() }
+                    textSize = 9f; gravity = Gravity.CENTER
+                    setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
+                    setTextColor(if (selected) t.accent else t.muted)
+                })
+                nav.addView(cell, LinearLayout.LayoutParams(0, -2, 1f))
             }
-            playback.addView(shuffleButton, LinearLayout.LayoutParams(0, -2, 1f))
-            playback.addView(repeatButton, LinearLayout.LayoutParams(0, -2, 1f))
-            root.addView(playback)
-            refreshNowPlaying(); refreshPlaybackLabels()
+            root.addView(nav)
         }
-
-        val nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            setPadding(0, dp(7), 0, dp(2)); background = glassBackground(t.surface, 18)
-        }
-        listOf("HOME" to "⌂", "SEARCH" to "⌕", "LIBRARY" to "▤", "SETTINGS" to "⚙").forEach { item ->
-            nav.addView(TextView(this).apply {
-                text = item.second + "\n" + item.first.lowercase().replaceFirstChar { it.uppercase() }
-                textSize = 10f; gravity = Gravity.CENTER; setPadding(0, dp(3), 0, dp(5))
-                setTextColor(if (currentTab == item.first) t.accent else t.muted)
-                setTypeface(null, if (currentTab == item.first) Typeface.BOLD else Typeface.NORMAL)
-                setOnClickListener { currentTab = item.first; buildUi() }
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-        }
-        root.addView(nav)
         setContentView(root)
         renderCurrentTab()
     }
@@ -217,6 +219,7 @@ class MainActivity : AppCompatActivity() {
             "SEARCH" -> renderSearchTab()
             "LIBRARY" -> renderLibraryTab()
             "SETTINGS" -> renderSettingsTab()
+            "PLAYER" -> renderPlayerTab()
             else -> renderHomeTab()
         }
     }
@@ -272,102 +275,103 @@ class MainActivity : AppCompatActivity() {
     private fun renderHomeTab() {
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.addView(TextView(this).apply {
-            text = "Good music, " + (profileStore.profile()?.username ?: "Listener")
-            textSize = 25f; setTypeface(null, Typeface.BOLD); setTextColor(theme.text)
-            setPadding(0, dp(14), 0, dp(4))
+            text = "Good evening"; textSize = 27f; setTypeface(null, Typeface.BOLD)
+            setTextColor(theme.text); setPadding(dp(2), dp(10), 0, dp(2))
         })
         page.addView(TextView(this).apply {
-            text = "Your soundtrack starts here."; textSize = 13f; setTextColor(theme.muted)
+            text = "Find something that feels right."; textSize = 12f
+            setTextColor(theme.muted); setPadding(dp(2), 0, 0, dp(12))
         })
-        status = TextView(this).apply {
-            text = "Free music discovery  ·  No ads  ·  Local profile"
-            textSize = 10f; setTextColor(theme.muted); setPadding(0, dp(8), 0, dp(2))
+        val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("All", "Music", "Tamil").forEachIndexed { index, label ->
+            filters.addView(TextView(this).apply {
+                text = label; textSize = 11f; gravity = Gravity.CENTER
+                setPadding(dp(15), dp(8), dp(15), dp(8))
+                setTextColor(if (index == 0) theme.background else theme.text)
+                background = roundedBackground(if (index == 0) theme.accent else theme.surface, 20)
+                setOnClickListener {
+                    if (label == "Tamil") {
+                        currentTab = "SEARCH"; buildUi()
+                        searchInput.setText("Tamil"); searchArchive("Tamil")
+                    } else if (label == "Music") { currentTab = "SEARCH"; buildUi() }
+                }
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
         }
-        page.addView(status)
-
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-            background = android.graphics.drawable.LayerDrawable(arrayOf(
-                GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(0xCC25243B.toInt(), 0xAA171923.toInt())).apply { cornerRadius = dp(20).toFloat() },
-                glassBackground(theme.accent, 20)
-            ))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(14); bottomMargin = dp(10)
-            }
-        }
-        hero.addView(TextView(this).apply {
-            text = "TAMIL FIRST"; textSize = 10f; letterSpacing = 0.14f
-            setTypeface(null, Typeface.BOLD); setTextColor(0xFFEDE8FF.toInt())
-        })
-        hero.addView(TextView(this).apply {
-            text = "Find your next favourite."; textSize = 21f
-            setTypeface(null, Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
-            setPadding(0, dp(6), 0, dp(5))
-        })
-        hero.addView(TextView(this).apply {
-            text = "Search Tamil, Hindi, Malayalam, Telugu and more."
-            textSize = 12f; setTextColor(0xFFE7E2F4.toInt())
-        })
-        hero.addView(makeButton("DISCOVER MUSIC", 0xFFFFFFFF.toInt(), 0xFF191522.toInt()) {
-            currentTab = "SEARCH"; buildUi(); searchInput.requestFocus()
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-        page.addView(hero)
-
-        page.addView(sectionTitle("QUICK ACCESS"))
+        page.addView(filters)
         val playlists = playlistStore.listPlaylists()
-        val rowOne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        addPlaylistTile(rowOne, "Your playlists", playlists.size.toString() + " saved", 0xFF6946A8.toInt()) { showPlaylists() }
-        addPlaylistTile(rowOne, "Tamil search", "Explore Tamil music", 0xFFB14E72.toInt()) {
-            currentTab = "SEARCH"; buildUi(); searchInput.setText("Tamil"); searchArchive("Tamil")
-        }
-        page.addView(rowOne)
-        val rowTwo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        addPlaylistTile(rowTwo, "Albums", "Browse collections", 0xFF286B78.toInt()) {
-            currentTab = "LIBRARY"; buildUi(); showAlbums()
-        }
-        addPlaylistTile(rowTwo, "Extensions", "Add music sources", 0xFF557B48.toInt()) {
-            currentTab = "SETTINGS"; buildUi(); showExtensions()
-        }
-        page.addView(rowTwo)
-
-        page.addView(sectionTitle("JUMP BACK IN"))
-        if (playlists.isEmpty()) {
-            TextView(this).apply {
-                text = "Your playlists will appear here after you create one."
-                textSize = 12f; setTextColor(theme.muted); setPadding(0, 0, 0, dp(12))
-            }.also { page.addView(it) }
-        } else {
-            val shelf = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            playlists.take(8).forEachIndexed { index, playlist ->
+        val shortcuts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val rows = listOf(
+            ("Tamil discovery" to "Explore Tamil music"),
+            ("Your playlists" to (playlists.size.toString() + " saved")),
+            ("Albums" to "Browse collections"),
+            ("Extensions" to "Add music sources")
+        )
+        rows.chunked(2).forEachIndexed { rowIndex, pair ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            pair.forEachIndexed { col, item ->
                 val tile = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(10), dp(10), dp(10))
-                    background = glassBackground(theme.surface, 14)
-                    layoutParams = LinearLayout.LayoutParams(dp(138), -2).apply { marginEnd = dp(10) }
-                    setOnClickListener { showPlaylistDetails(playlist.id) }
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    background = glassBackground(theme.surface, 11)
+                    setPadding(dp(8), dp(7), dp(7), dp(7))
+                    setOnClickListener {
+                        when (rowIndex * 2 + col) {
+                            0 -> { currentTab = "SEARCH"; buildUi(); searchInput.setText("Tamil"); searchArchive("Tamil") }
+                            1 -> showPlaylists()
+                            2 -> { currentTab = "LIBRARY"; buildUi(); showAlbums() }
+                            else -> { currentTab = "SETTINGS"; buildUi(); showExtensions() }
+                        }
+                    }
                 }
                 tile.addView(TextView(this).apply {
-                    text = "♫"; textSize = 24f; gravity = Gravity.CENTER
+                    text = "♫"; textSize = 20f; gravity = Gravity.CENTER
                     setTextColor(0xFFFFFFFF.toInt())
-                    background = GradientDrawable().apply {
-                        setColor(listOf(0xFF6946A8.toInt(), 0xFF286B78.toInt(), 0xFFB14E72.toInt())[index % 3])
-                        cornerRadius = dp(10).toFloat()
-                    }
-                }, LinearLayout.LayoutParams(-1, dp(86)))
+                    background = roundedBackground(listOf(0xFF68469C.toInt(), 0xFF9B456C.toInt(), 0xFF286B78.toInt(), 0xFF557B48.toInt())[rowIndex * 2 + col], 8)
+                }, LinearLayout.LayoutParams(dp(42), dp(42)))
                 tile.addView(TextView(this).apply {
-                    text = playlist.name; textSize = 12f; setTypeface(null, Typeface.BOLD)
-                    setTextColor(theme.text); maxLines = 1; setPadding(0, dp(8), 0, dp(2))
+                    text = item.first + "\n" + item.second; textSize = 10f
+                    setTypeface(null, Typeface.BOLD); setTextColor(theme.text)
+                    setPadding(dp(8), 0, 0, 0); maxLines = 2
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(tile, LinearLayout.LayoutParams(0, dp(60), 1f).apply {
+                    marginEnd = dp(6); bottomMargin = dp(6)
                 })
-                tile.addView(TextView(this).apply {
-                    text = playlist.trackCount.toString() + " songs"; textSize = 10f; setTextColor(theme.muted)
-                })
-                shelf.addView(tile)
             }
-            page.addView(HorizontalScrollView(this).apply {
-                isHorizontalScrollBarEnabled = false
-                addView(shelf)
-            }, LinearLayout.LayoutParams(-1, dp(150)))
+            shortcuts.addView(row)
+        }
+        page.addView(shortcuts)
+        page.addView(sectionTitle("Made for your mood"))
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(17), dp(18), dp(17))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF57366F.toInt(), 0xFF20263D.toInt(), 0xFF17232C.toInt())).apply { cornerRadius = dp(20).toFloat() }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+        }
+        hero.addView(TextView(this).apply {
+            text = "SOLO SELECTS  ·  TAMIL FIRST"; textSize = 9f; letterSpacing = 0.12f
+            setTypeface(null, Typeface.BOLD); setTextColor(0xFFE7D9FF.toInt())
+        })
+        hero.addView(TextView(this).apply {
+            text = "Your next favourite starts here."; textSize = 21f
+            setTypeface(null, Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
+            setPadding(0, dp(7), 0, dp(5))
+        })
+        hero.addView(TextView(this).apply {
+            text = "Discover Tamil, Hindi, Malayalam, Telugu and more from verified open-license catalogs."
+            textSize = 11f; setTextColor(0xFFE4DFEC.toInt())
+        })
+        hero.addView(makeButton("EXPLORE TAMIL MUSIC", 0xFFFFFFFF.toInt(), 0xFF292039.toInt()) {
+            currentTab = "SEARCH"; buildUi(); searchInput.setText("Tamil"); searchArchive("Tamil")
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
+        page.addView(hero)
+        if (lastSearchTracks.isNotEmpty()) {
+            page.addView(sectionTitle("Recently discovered"))
+            lastSearchTracks.take(6).forEach { addTrackRow(page, it) }
+        } else {
+            page.addView(sectionTitle("Start listening"))
+            page.addView(TextView(this).apply {
+                text = "Search for a song, artist or album. Your discoveries will appear here."
+                textSize = 12f; setTextColor(theme.muted); setPadding(dp(2), 0, dp(2), dp(14))
+            })
         }
         contentHost.addView(ScrollView(this).apply { addView(page) }, LinearLayout.LayoutParams(-1, -1))
     }
@@ -375,14 +379,14 @@ class MainActivity : AppCompatActivity() {
     private fun renderSearchTab() {
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.addView(TextView(this).apply {
-            text = "Search"; textSize = 25f; setTypeface(null, Typeface.BOLD)
-            setTextColor(theme.text); setPadding(0, dp(12), 0, dp(10))
+            text = "Search"; textSize = 27f; setTypeface(null, Typeface.BOLD)
+            setTextColor(theme.text); setPadding(dp(2), dp(8), 0, dp(12))
         })
         searchInput = EditText(this).apply {
-            hint = "Songs, artists or albums"; setSingleLine(true)
+            hint = "What do you want to listen to?"; setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEARCH
-            setTextColor(theme.text); setHintTextColor(theme.muted)
-            setPadding(dp(14), dp(10), dp(14), dp(10)); background = glassBackground(theme.surface, 14)
+            setTextColor(theme.text); setHintTextColor(theme.muted); textSize = 14f
+            setPadding(dp(15), dp(12), dp(15), dp(12)); background = glassBackground(theme.surface, 14)
             setOnEditorActionListener { _, action, _ ->
                 if (action == EditorInfo.IME_ACTION_SEARCH) { searchArchive(text.toString()); true } else false
             }
@@ -391,9 +395,31 @@ class MainActivity : AppCompatActivity() {
         page.addView(makeButton("SEARCH MUSIC", theme.accent, theme.background) {
             searchArchive(searchInput.text.toString())
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        page.addView(sectionTitle("Browse all"))
+        val categories = listOf(
+            "Tamil" to 0xFF8A3D62.toInt(), "Hindi" to 0xFFB36B32.toInt(),
+            "Malayalam" to 0xFF28765C.toInt(), "Telugu" to 0xFF375E9A.toInt(),
+            "Kannada" to 0xFF75529A.toInt(), "English" to 0xFF286B78.toInt()
+        )
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        categories.chunked(2).forEach { pair ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            pair.forEach { item ->
+                row.addView(TextView(this).apply {
+                    text = item.first; textSize = 16f; setTypeface(null, Typeface.BOLD)
+                    setTextColor(0xFFFFFFFF.toInt()); gravity = Gravity.BOTTOM or Gravity.START
+                    setPadding(dp(13), dp(12), dp(8), dp(12))
+                    background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(item.second, theme.surface)).apply { cornerRadius = dp(13).toFloat() }
+                    setOnClickListener { searchInput.setText(item.first); searchArchive(item.first) }
+                }, LinearLayout.LayoutParams(0, dp(70), 1f).apply { marginEnd = dp(7); bottomMargin = dp(7) })
+            }
+            grid.addView(row)
+        }
+        page.addView(grid)
         status = TextView(this).apply {
-            text = "No ads. Search verified open-license music sources."
-            textSize = 11f; setTextColor(theme.muted); setPadding(0, dp(10), 0, dp(8))
+            text = "Verified open-license sources · No ads"; textSize = 11f
+            setTextColor(theme.muted); setPadding(dp(2), dp(7), 0, dp(7))
         }
         page.addView(status)
         results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(2), 0, dp(12)) }
@@ -404,36 +430,270 @@ class MainActivity : AppCompatActivity() {
     private fun renderLibraryTab() {
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.addView(TextView(this).apply {
-            text = "Your Library"; textSize = 25f; setTypeface(null, Typeface.BOLD)
-            setTextColor(theme.text); setPadding(0, dp(12), 0, dp(10))
+            text = "Your Library"; textSize = 27f; setTypeface(null, Typeface.BOLD)
+            setTextColor(theme.text); setPadding(dp(2), dp(8), 0, dp(10))
         })
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(makeButton("+ Create", theme.accent, theme.background) {
+            createPlaylistDialog()
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+        actions.addView(makeButton("Import", theme.surface, theme.text) {
+            importPlaylistBackup()
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        page.addView(actions)
+        val filters = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("Playlists", "Albums", "Artists", "Languages").forEachIndexed { index, label ->
+            filters.addView(TextView(this).apply {
+                text = label; textSize = 10f; gravity = Gravity.CENTER
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                setTextColor(if (index == 0) theme.background else theme.text)
+                background = roundedBackground(if (index == 0) theme.accent else theme.surface, 18)
+                setOnClickListener {
+                    when (label) {
+                        "Albums" -> showAlbums()
+                        "Artists" -> showArtists()
+                        "Languages" -> showLanguages()
+                        else -> showPlaylists()
+                    }
+                }
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6); topMargin = dp(12); bottomMargin = dp(10) })
+        }
+        page.addView(filters)
         status = TextView(this).apply {
-            text = "Local playlists and discovered music."; textSize = 12f; setTextColor(theme.muted)
+            text = "Saved on this device · " + playlistStore.listPlaylists().size + " playlists"
+            textSize = 11f; setTextColor(theme.muted); setPadding(dp(2), 0, 0, dp(8))
         }
         page.addView(status)
-        addHomeCard(page, "Playlists", playlistStore.listPlaylists().size.toString() + " playlists saved on this phone.", "VIEW PLAYLISTS") { showPlaylists() }
-        addHomeCard(page, "Albums", "Browse albums in your current search results.", "BROWSE ALBUMS") { showAlbums() }
-        addHomeCard(page, "Artists", "Explore artists returned by your music sources.", "BROWSE ARTISTS") { showArtists() }
-        addHomeCard(page, "Languages", "Tamil first, followed by other supported languages.", "BROWSE LANGUAGES") { showLanguages() }
-        contentHost.addView(ScrollView(this).apply { addView(page) }, LinearLayout.LayoutParams(-1, -1))
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val playlists = playlistStore.listPlaylists()
+        if (playlists.isEmpty()) {
+            list.addView(TextView(this).apply {
+                text = "Your library is ready. Create a playlist or add a song from Search."
+                textSize = 13f; setTextColor(theme.muted); setPadding(dp(3), dp(14), dp(3), dp(14))
+            })
+        } else {
+            playlists.forEachIndexed { index, playlist ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(8), dp(8), dp(8), dp(8)); background = glassBackground(theme.surface, 12)
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) }
+                    setOnClickListener { showPlaylistDetails(playlist.id) }
+                }
+                row.addView(TextView(this).apply {
+                    text = "♫"; textSize = 24f; gravity = Gravity.CENTER
+                    setTextColor(0xFFFFFFFF.toInt())
+                    background = roundedBackground(listOf(0xFF68469C.toInt(), 0xFF286B78.toInt(), 0xFF9B456C.toInt())[index % 3], 9)
+                }, LinearLayout.LayoutParams(dp(54), dp(54)))
+                val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(11), 0, 0, 0) }
+                info.addView(TextView(this).apply {
+                    text = playlist.name; textSize = 13f; setTypeface(null, Typeface.BOLD)
+                    setTextColor(theme.text); maxLines = 1
+                })
+                info.addView(TextView(this).apply {
+                    text = "Playlist · " + playlist.trackCount + " songs"
+                    textSize = 10f; setTextColor(theme.muted); setPadding(0, dp(3), 0, 0)
+                })
+                row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+                row.addView(TextView(this).apply { text = "›"; textSize = 24f; setTextColor(theme.muted) })
+                list.addView(row)
+            }
+        }
+        page.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        contentHost.addView(page, LinearLayout.LayoutParams(-1, -1))
     }
 
     private fun renderSettingsTab() {
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         page.addView(TextView(this).apply {
-            text = "Settings"; textSize = 25f; setTypeface(null, Typeface.BOLD)
-            setTextColor(theme.text); setPadding(0, dp(12), 0, dp(10))
+            text = "Settings"; textSize = 27f; setTypeface(null, Typeface.BOLD)
+            setTextColor(theme.text); setPadding(dp(2), dp(8), 0, dp(10))
         })
-        status = TextView(this).apply {
-            text = "Free. No ads. Profile and playlists stay on this device."
-            textSize = 12f; setTextColor(theme.muted)
-        }
-        page.addView(status)
-        addHomeCard(page, "Appearance", "Current theme: " + selectedTheme, "CHANGE THEME") { showThemePicker() }
-        addHomeCard(page, "Accent colour", "Customize Solo Music colours.", "CHANGE COLOUR") { showAccentPicker() }
-        addHomeCard(page, "Extensions", extensionStore.list().size.toString() + " installed.", "MANAGE EXTENSIONS") { showExtensions() }
-        addHomeCard(page, "Local profile", profileStore.profile()?.username ?: "No profile", "EDIT PROFILE") { showProfileDialog() }
+        page.addView(TextView(this).apply {
+            text = "Make Solo Music feel like yours."
+            textSize = 12f; setTextColor(theme.muted); setPadding(dp(2), 0, 0, dp(12))
+        })
+        addHomeCard(page, "Appearance", "Theme: " + selectedTheme, "CHANGE THEME") { showThemePicker() }
+        addHomeCard(page, "Accent colour", "Personalize highlights and controls.", "CHANGE COLOUR") { showAccentPicker() }
+        addHomeCard(page, "Extensions", extensionStore.list().size.toString() + " installed · catalog, themes and lyrics", "MANAGE EXTENSIONS") { showExtensions() }
+        addHomeCard(page, "Local profile", profileStore.profile()?.username ?: "Listener", "EDIT PROFILE") { showProfileDialog() }
+        page.addView(TextView(this).apply {
+            text = "SOLO MUSIC  ·  FREE  ·  NO ADS"; textSize = 9f
+            letterSpacing = 0.1f; gravity = Gravity.CENTER
+            setTextColor(theme.muted); setPadding(0, dp(18), 0, dp(14))
+        })
         contentHost.addView(ScrollView(this).apply { addView(page) }, LinearLayout.LayoutParams(-1, -1))
+    }
+
+    private fun openNowPlaying() {
+        if (currentTrack == null && (player?.mediaItemCount ?: 0) == 0) return
+        playerOriginTab = currentTab
+        currentTab = "PLAYER"
+        buildUi()
+    }
+
+    private fun renderPlayerTab() {
+        val track = currentTrack
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(8), dp(5), dp(8), dp(10))
+        }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        top.addView(TextView(this).apply {
+            text = "⌄"; textSize = 28f; setTextColor(theme.text); setPadding(dp(8), 0, dp(18), 0)
+            setOnClickListener { currentTab = playerOriginTab; buildUi() }
+        })
+        top.addView(TextView(this).apply {
+            text = "NOW PLAYING"; textSize = 10f; letterSpacing = 0.12f
+            setTypeface(null, Typeface.BOLD); setTextColor(theme.muted)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(TextView(this).apply {
+            text = "⋮"; textSize = 23f; setTextColor(theme.text)
+            setOnClickListener {
+                track?.let { selected ->
+                    AlertDialog.Builder(this@MainActivity)
+                        .setItems(arrayOf("Add to playlist", "View source", "View license", "Lyrics")) { _, which ->
+                            when (which) {
+                                0 -> addTrackToPlaylist(selected)
+                                1 -> openExternalLink("Source", selected.landingUrl)
+                                2 -> openExternalLink("License", selected.licenseUrl)
+                                3 -> showLyrics(selected)
+                            }
+                        }.show()
+                }
+            }
+        })
+        page.addView(top)
+        page.addView(TextView(this).apply {
+            text = "♫"; textSize = 92f; gravity = Gravity.CENTER
+            setTextColor(0xFFFFFFFF.toInt())
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(theme.accent, 0xFF29243D.toInt(), 0xFF171923.toInt())).apply { cornerRadius = dp(20).toFloat() }
+        }, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(18); bottomMargin = dp(20) })
+        page.addView(TextView(this).apply {
+            text = track?.title ?: player?.currentMediaItem?.mediaMetadata?.title?.toString() ?: "Nothing playing"
+            textSize = 20f; setTypeface(null, Typeface.BOLD); setTextColor(theme.text); gravity = Gravity.CENTER; maxLines = 2
+        })
+        page.addView(TextView(this).apply {
+            text = track?.creator ?: player?.currentMediaItem?.mediaMetadata?.artist?.toString() ?: "Choose a track"
+            textSize = 13f; setTextColor(theme.muted); gravity = Gravity.CENTER; setPadding(0, dp(5), 0, dp(12))
+        })
+        val seek = SeekBar(this).apply {
+            max = (player?.duration ?: 0L).coerceAtLeast(1L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            progress = (player?.currentPosition ?: 0L).coerceAtLeast(0L).coerceAtMost(max.toLong()).toInt()
+            progressTintList = ColorStateList.valueOf(theme.accent)
+            thumbTintList = ColorStateList.valueOf(theme.accent)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {}
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) { seekBar?.let { player?.seekTo(it.progress.toLong()) } }
+            })
+        }
+        page.addView(seek, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(2); rightMargin = dp(2) })
+        val times = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        times.addView(TextView(this).apply {
+            text = formatTime(player?.currentPosition ?: 0L); textSize = 10f; setTextColor(theme.muted)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        times.addView(TextView(this).apply {
+            text = if ((player?.duration ?: 0L) > 0L) formatTime(player?.duration ?: 0L) else "--:--"
+            textSize = 10f; setTextColor(theme.muted); gravity = Gravity.END
+        })
+        page.addView(times)
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(13), 0, dp(8))
+        }
+        controls.addView(TextView(this).apply {
+            text = "⇄"; textSize = 22f; setTextColor(if (shuffleEnabled) theme.accent else theme.muted)
+            setPadding(dp(7), dp(8), dp(7), dp(8))
+            setOnClickListener { shuffleEnabled = !shuffleEnabled; player?.shuffleModeEnabled = shuffleEnabled; openNowPlaying() }
+        })
+        controls.addView(TextView(this).apply {
+            text = "|◀"; textSize = 23f; setTextColor(theme.text); setPadding(dp(10), dp(8), dp(10), dp(8))
+            setOnClickListener { player?.seekToPreviousMediaItem() }
+        })
+        controls.addView(TextView(this).apply {
+            text = if (player?.isPlaying == true) "Ⅱ" else "▶"; textSize = 30f
+            gravity = Gravity.CENTER; setTextColor(theme.background)
+            background = roundedBackground(theme.accent, 28); setPadding(dp(14), dp(8), dp(14), dp(8))
+            setOnClickListener { player?.let { p -> if (p.isPlaying) p.pause() else p.play() }; openNowPlaying() }
+        })
+        controls.addView(TextView(this).apply {
+            text = "▶|"; textSize = 23f; setTextColor(theme.text); setPadding(dp(10), dp(8), dp(10), dp(8))
+            setOnClickListener { player?.seekToNextMediaItem() }
+        })
+        controls.addView(TextView(this).apply {
+            text = if (repeatMode == Player.REPEAT_MODE_ONE) "↻1" else "↻"
+            textSize = 22f; setTextColor(if (repeatMode == Player.REPEAT_MODE_OFF) theme.muted else theme.accent)
+            setPadding(dp(7), dp(8), dp(7), dp(8))
+            setOnClickListener {
+                repeatMode = when (repeatMode) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
+                player?.repeatMode = repeatMode; openNowPlaying()
+            }
+        })
+        page.addView(controls)
+        val bottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        bottom.addView(makeButton("UP NEXT · QUEUE", theme.surface, theme.text) { showQueueDialog() },
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+        bottom.addView(makeButton("+ PLAYLIST", theme.surface, theme.text) { track?.let { addTrackToPlaylist(it) } },
+            LinearLayout.LayoutParams(0, -2, 1f))
+        page.addView(bottom, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
+        contentHost.addView(page, LinearLayout.LayoutParams(-1, -1))
+    }
+
+    private fun formatTime(milliseconds: Long): String {
+        val seconds = (milliseconds.coerceAtLeast(0L) / 1000L).toInt()
+        return (seconds / 60).toString() + ":" + (seconds % 60).toString().padStart(2, '0')
+    }
+
+    private fun showQueueDialog() {
+        val active = player
+        if (active == null || active.mediaItemCount == 0) {
+            Toast.makeText(this, "Queue is empty.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = (0 until active.mediaItemCount).map { index ->
+            val item = active.getMediaItemAt(index)
+            val title = item.mediaMetadata.title?.toString().orEmpty().ifBlank { "Unknown track" }
+            val artist = item.mediaMetadata.artist?.toString().orEmpty()
+            (if (index == active.currentMediaItemIndex) "NOW · " else "") + title +
+                if (artist.isBlank()) "" else " — " + artist
+        }
+        AlertDialog.Builder(this).setTitle("Up next · " + active.mediaItemCount + " tracks")
+            .setItems(labels.toTypedArray()) { _, index -> active.seekToDefaultPosition(index); active.play() }
+            .setNegativeButton("CLOSE", null).show()
+    }
+
+    private fun addTrackRow(parent: LinearLayout, track: MusicTrack) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8)); background = glassBackground(theme.surface, 12)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) }
+        }
+        row.addView(TextView(this).apply {
+            text = "♫"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt())
+            background = roundedBackground(theme.accent, 9)
+        }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, dp(5), 0) }
+        info.addView(TextView(this).apply {
+            text = track.title; textSize = 12f; setTypeface(null, Typeface.BOLD)
+            setTextColor(theme.text); maxLines = 1
+        })
+        info.addView(TextView(this).apply {
+            text = track.creator + " · " + track.source; textSize = 10f; setTextColor(theme.muted); maxLines = 1
+        })
+        row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(TextView(this).apply {
+            text = "▶"; textSize = 19f; setTextColor(theme.accent); setPadding(dp(9), dp(6), dp(6), dp(6))
+            setOnClickListener { playTrack(track); openNowPlaying() }
+        })
+        row.addView(TextView(this).apply {
+            text = "+"; textSize = 22f; setTextColor(theme.muted); setPadding(dp(8), dp(5), dp(5), dp(5))
+            setOnClickListener { addTrackToPlaylist(track) }
+        })
+        parent.addView(row)
     }
 
     private fun showOnboardingScreen() {
