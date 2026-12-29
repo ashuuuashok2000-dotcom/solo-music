@@ -69,6 +69,7 @@ class MainActivity : AppCompatActivity() {
     private var detailSubtitle = ""
     private var detailTracks: List<MusicTrack> = emptyList()
     private var detailArtworkUrl = ""
+    private var detailOriginTab = "SEARCH"
     private var detailPlaylistId: Long? = null
     private lateinit var contentHost: LinearLayout
 
@@ -630,11 +631,20 @@ class MainActivity : AppCompatActivity() {
 
 
     private fun openTrackCollection(title: String, subtitle: String, tracks: List<MusicTrack>, artwork: String) {
+        detailOriginTab = currentTab
         detailTitle = title; detailSubtitle = subtitle; detailTracks = tracks; detailArtworkUrl = artwork; detailPlaylistId = null
         currentTab = "GROUP_DETAIL"; buildUi()
     }
+    private fun addBackButton(page: LinearLayout, destination: String = "LIBRARY", label: String = "‹  BACK") {
+        page.addView(makeButton(label, theme.surface, theme.text) {
+            currentTab = destination
+            buildUi()
+        }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+    }
+
     private fun renderAlbumsTab() {
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addBackButton(page)
         page.addView(TextView(this).apply { text = "Albums"; textSize = 27f; setTypeface(null, Typeface.BOLD); setTextColor(theme.text); setPadding(dp(2), dp(8), 0, dp(8)) })
         val albums = lastSearchTracks.filter { it.album.isNotBlank() }.groupBy { it.album.trim() }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
         if (albums.isEmpty()) {
@@ -654,6 +664,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun renderArtistsTab() {
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addBackButton(page)
         page.addView(TextView(this).apply { text = "Artists"; textSize = 27f; setTypeface(null, Typeface.BOLD); setTextColor(theme.text); setPadding(dp(2), dp(8), 0, dp(8)) })
         val artists = lastSearchTracks.filter { it.creator.isNotBlank() && it.creator != "Unknown creator" }.groupBy { it.creator.trim() }.toSortedMap(String.CASE_INSENSITIVE_ORDER)
         if (artists.isEmpty()) {
@@ -673,6 +684,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun renderLanguagesTab() {
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addBackButton(page)
         page.addView(TextView(this).apply { text = "Languages"; textSize = 27f; setTypeface(null, Typeface.BOLD); setTextColor(theme.text); setPadding(dp(2), dp(8), 0, dp(8)) })
         page.addView(imageBanner("https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=1000&q=85", "Music without borders", "Explore music by language and region.", 170))
         val languages = lastSearchTracks.filter { it.language.isNotBlank() }
@@ -699,6 +711,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderLikedSongsTab() {
         val tracks = playlistStore.listLikedTracks(); val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addBackButton(page)
         page.addView(imageBanner("https://images.unsplash.com/photo-1506157786151-b8491531f063?auto=format&fit=crop&w=1200&q=85", "Liked Songs", "${tracks.size} songs · saved privately on this device", 210))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(makeButton("▶ PLAY ALL", theme.accent, theme.background) { if (tracks.isNotEmpty()) { playPlaylist(tracks); openNowPlaying() } }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(7) })
@@ -709,6 +722,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun renderGroupDetailTab() {
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addBackButton(page, detailOriginTab)
         page.addView(imageBanner(detailArtworkUrl, detailTitle, detailSubtitle, 218))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(makeButton("▶ PLAY ALL", theme.accent, theme.background) { if (detailTracks.isNotEmpty()) { playPlaylist(detailTracks); openNowPlaying() } }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(7) })
@@ -720,6 +734,7 @@ class MainActivity : AppCompatActivity() {
         val id = detailPlaylistId ?: return
         val playlist = playlistStore.listPlaylists().firstOrNull { it.id == id } ?: run { currentTab = "LIBRARY"; buildUi(); return }
         val tracks = playlistStore.getTracks(id); val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addBackButton(page)
         page.addView(imageBanner("https://images.unsplash.com/photo-1470225620780-dba8ba36b745?auto=format&fit=crop&w=1200&q=85", playlist.name, "Playlist · ${tracks.size} songs · stored on this device", 218))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(makeButton("▶ PLAY ALL", theme.accent, theme.background) { if (tracks.isNotEmpty()) { playPlaylist(tracks); openNowPlaying() } }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
@@ -731,6 +746,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun renderProfileTab() {
         val profile = profileStore.profile(); val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        addBackButton(page, "SETTINGS")
         page.addView(imageBanner("https://images.unsplash.com/photo-1516280440614-37939bbacd81?auto=format&fit=crop&w=1000&q=85", profile?.username ?: "Your profile", "Your private Solo Music space", 190))
         listOf("Username" to (profile?.username ?: "Listener"), "Storage" to "This device only · no cloud account", "Your library" to "${playlistStore.listPlaylists().size} playlists · ${playlistStore.listLikedTracks().size} liked songs").forEach { (label, value) ->
             page.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = glassBackground(theme.surface, 14); setPadding(dp(14), dp(12), dp(14), dp(12)); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }; addView(TextView(this@MainActivity).apply { text = label; textSize = 10f; setTextColor(theme.muted) }); addView(TextView(this@MainActivity).apply { text = value; textSize = 14f; setTypeface(null, Typeface.BOLD); setTextColor(theme.text); setPadding(0, dp(4), 0, 0) }) })
