@@ -152,7 +152,7 @@ class MainActivity : AppCompatActivity() {
         if (currentTrack != null || (player?.mediaItemCount ?: 0) > 0) {
             val mini = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(9), dp(8), dp(9)); background = roundedBackground(t.surface, 16)
+                setPadding(dp(12), dp(9), dp(8), dp(9)); background = glassBackground(t.surface, 16)
             }
             mini.addView(TextView(this).apply {
                 text = "♫"; textSize = 23f; gravity = Gravity.CENTER
@@ -193,7 +193,7 @@ class MainActivity : AppCompatActivity() {
 
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
-            setPadding(0, dp(7), 0, dp(2)); background = roundedBackground(t.surface, 18)
+            setPadding(0, dp(7), 0, dp(2)); background = glassBackground(t.surface, 18)
         }
         listOf("HOME" to "⌂", "SEARCH" to "⌕", "LIBRARY" to "▤", "SETTINGS" to "⚙").forEach { item ->
             nav.addView(TextView(this).apply {
@@ -229,7 +229,7 @@ class MainActivity : AppCompatActivity() {
     private fun addHomeCard(parent: LinearLayout, title: String, subtitle: String, actionLabel: String, action: () -> Unit) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(15), dp(16), dp(14))
-            background = roundedBackground(theme.surface, 18)
+            background = glassBackground(theme.surface, 18)
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
         }
         card.addView(TextView(this).apply {
@@ -246,7 +246,7 @@ class MainActivity : AppCompatActivity() {
         val tile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = roundedBackground(theme.surface, 16)
+            background = glassBackground(theme.surface, 16)
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
@@ -288,8 +288,11 @@ class MainActivity : AppCompatActivity() {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(18))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(theme.accent, 0xFF24213B.toInt())).apply { cornerRadius = dp(20).toFloat() }
+            background = android.graphics.drawable.LayerDrawable(arrayOf(
+                GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(0xCC25243B.toInt(), 0xAA171923.toInt())).apply { cornerRadius = dp(20).toFloat() },
+                glassBackground(theme.accent, 20)
+            ))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
                 topMargin = dp(14); bottomMargin = dp(10)
             }
@@ -340,7 +343,7 @@ class MainActivity : AppCompatActivity() {
             playlists.take(8).forEachIndexed { index, playlist ->
                 val tile = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(10), dp(10), dp(10))
-                    background = roundedBackground(theme.surface, 14)
+                    background = glassBackground(theme.surface, 14)
                     layoutParams = LinearLayout.LayoutParams(dp(138), -2).apply { marginEnd = dp(10) }
                     setOnClickListener { showPlaylistDetails(playlist.id) }
                 }
@@ -379,7 +382,7 @@ class MainActivity : AppCompatActivity() {
             hint = "Songs, artists or albums"; setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setTextColor(theme.text); setHintTextColor(theme.muted)
-            setPadding(dp(14), dp(10), dp(14), dp(10)); background = roundedBackground(theme.surface, 14)
+            setPadding(dp(14), dp(10), dp(14), dp(10)); background = glassBackground(theme.surface, 14)
             setOnEditorActionListener { _, action, _ ->
                 if (action == EditorInfo.IME_ACTION_SEARCH) { searchArchive(text.toString()); true } else false
             }
@@ -812,6 +815,27 @@ class MainActivity : AppCompatActivity() {
             elevation = 0f
             setOnClickListener { action() }
         }
+    }
+
+
+    private fun glassBackground(tintColor: Int, radiusDp: Int): android.graphics.drawable.Drawable {
+        fun alpha(color: Int, value: Int): Int =
+            android.graphics.Color.argb(value, android.graphics.Color.red(color),
+                android.graphics.Color.green(color), android.graphics.Color.blue(color))
+        val fill = GradientDrawable().apply {
+            setColor(alpha(tintColor, 218))
+            cornerRadius = dp(radiusDp).toFloat()
+        }
+        val sheen = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(alpha(0xFFFFFFFF.toInt(), 38), alpha(0xFFFFFFFF.toInt(), 5))).apply {
+            cornerRadius = dp(radiusDp).toFloat()
+        }
+        val edge = GradientDrawable().apply {
+            setColor(android.graphics.Color.TRANSPARENT)
+            cornerRadius = dp(radiusDp).toFloat()
+            setStroke(dp(1), alpha(0xFFFFFFFF.toInt(), 66))
+        }
+        return android.graphics.drawable.LayerDrawable(arrayOf(fill, sheen, edge))
     }
 
     private fun roundedBackground(color: Int, radiusDp: Int): GradientDrawable =
