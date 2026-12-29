@@ -124,7 +124,7 @@ class MainActivity : AppCompatActivity() {
             searchArchive(searchInput.text.toString())
         }
         status = TextView(this).apply {
-            text = "Search Internet Archive's open audio collection."
+            text = "Search free, verified open-license music."
             setTextColor(t.muted)
             setPadding(0, 12, 0, 12)
         }
@@ -209,7 +209,7 @@ class MainActivity : AppCompatActivity() {
                 status.text = if (tracks.isEmpty()) {
                     "No verified open-license tracks found. " + errors.joinToString(" · ")
                 } else {
-                    "Found ${tracks.size} verified open-license tracks from Openverse and Internet Archive."
+                    "Found ${tracks.size} verified open-license tracks from Openverse, Internet Archive and Wikimedia Commons."
                 }
                 for (track in tracks) {
                     val card = LinearLayout(this@MainActivity).apply {
