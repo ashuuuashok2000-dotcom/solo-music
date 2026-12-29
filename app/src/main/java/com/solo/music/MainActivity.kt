@@ -1,0 +1,194 @@
+package com.solo.music
+
+import android.content.ComponentName
+import android.os.Bundle
+import android.view.Gravity
+import android.view.inputmethod.EditorInfo
+import android.widget.*
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.media3.common.MediaItem
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.*
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.net.URLEncoder
+
+class MainActivity : AppCompatActivity() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val http = OkHttpClient()
+    private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var player: MediaController? = null
+    private lateinit var results: LinearLayout
+    private lateinit var status: TextView
+    private var dark = true
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        buildUi()
+        connectPlayer()
+    }
+
+    private fun buildUi() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(22, 28, 22, 16)
+            setBackgroundColor(if (dark) 0xFF101018.toInt() else 0xFFF5F3FA.toInt())
+        }
+        val title = TextView(this).apply {
+            text = "SOLO MUSIC"
+            textSize = 25f
+            setTextColor(if (dark) 0xFFFFFFFF.toInt() else 0xFF17131F.toInt())
+        }
+        val subtitle = TextView(this).apply {
+            text = "Discover open music"
+            textSize = 14f
+            setTextColor(0xFFB8B2C7.toInt())
+        }
+        val search = EditText(this).apply {
+            hint = "Search songs or artists"
+            singleLine = true
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            setTextColor(if (dark) 0xFFFFFFFF.toInt() else 0xFF17131F.toInt())
+            setHintTextColor(0xFF9993A5.toInt())
+            setOnEditorActionListener { _, action, _ ->
+                if (action == EditorInfo.IME_ACTION_SEARCH) {
+                    searchArchive(text.toString())
+                    true
+                } else false
+            }
+        }
+        val searchButton = Button(this).apply {
+            text = "SEARCH"
+            setOnClickListener { searchArchive(search.text.toString()) }
+        }
+        val themeButton = Button(this).apply {
+            text = "Toggle light / dark"
+            setOnClickListener {
+                dark = !dark
+                buildUi()
+            }
+        }
+        status = TextView(this).apply {
+            text = "Search Internet Archive's open audio collection."
+            setTextColor(0xFFB8B2C7.toInt())
+            setPadding(0, 12, 0, 12)
+        }
+        results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { addView(results) }
+        root.addView(title)
+        root.addView(subtitle)
+        root.addView(search)
+        root.addView(searchButton)
+        root.addView(themeButton)
+        root.addView(status)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val controls = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            addView(Button(this@MainActivity).apply {
+                text = "PLAY / PAUSE"
+                setOnClickListener {
+                    player?.let { if (it.isPlaying) it.pause() else it.play() }
+                }
+            })
+        }
+        root.addView(controls)
+        setContentView(root)
+    }
+
+    private fun connectPlayer() {
+        val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
+        controllerFuture = MediaController.Builder(this, token).buildAsync()
+        controllerFuture?.addListener({
+            try { player = controllerFuture?.get() }
+            catch (e: Exception) { status.text = "Player unavailable: ${e.message}" }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun searchArchive(query: String) {
+        if (query.isBlank()) {
+            status.text = "Type a song or artist name first."
+            return
+        }
+        status.text = "Searching open audio..."
+        results.removeAllViews()
+        scope.launch {
+            try {
+                val encoded = URLEncoder.encode(query, "UTF-8")
+                val request = Request.Builder()
+                    .url("https://archive.org/advancedsearch.php?q=mediatype%3Aaudio%20AND%20($encoded)&fl[]=identifier,title,creator&rows=20&page=1&output=json")
+                    .build()
+                val body = withContext(Dispatchers.IO) {
+                    http.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) error("Search failed: ${response.code}")
+                        response.body?.string() ?: error("Empty response")
+                    }
+                }
+                val docs = JSONObject(body).getJSONObject("response").getJSONArray("docs")
+                status.text = "Found ${docs.length()} open-audio results."
+                for (i in 0 until docs.length()) {
+                    val item = docs.getJSONObject(i)
+                    val id = item.optString("identifier")
+                    val name = item.optString("title", id)
+                    val creator = item.optString("creator", "Unknown artist")
+                    val row = Button(this@MainActivity).apply {
+                        text = "$name\n$creator"
+                        setOnClickListener { playArchiveItem(id, name) }
+                    }
+                    results.addView(row)
+                }
+            } catch (e: Exception) {
+                status.text = "Search error: ${e.message}"
+            }
+        }
+    }
+
+    private fun playArchiveItem(identifier: String, title: String) {
+        status.text = "Loading $title..."
+        scope.launch {
+            try {
+                val request = Request.Builder()
+                    .url("https://archive.org/metadata/$identifier")
+                    .build()
+                val body = withContext(Dispatchers.IO) {
+                    http.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) error("Metadata failed: ${response.code}")
+                        response.body?.string() ?: error("Empty metadata")
+                    }
+                }
+                val files = JSONObject(body).getJSONArray("files")
+                var audioUrl: String? = null
+                for (i in 0 until files.length()) {
+                    val file = files.getJSONObject(i)
+                    val name = file.optString("name")
+                    val format = file.optString("format").lowercase()
+                    if (format.contains("mp3") || name.endsWith(".mp3", true) ||
+                        name.endsWith(".ogg", true) || name.endsWith(".m4a", true)) {
+                        audioUrl = "https://archive.org/download/$identifier/${URLEncoder.encode(name, "UTF-8").replace("+", "%20")}"
+                        break
+                    }
+                }
+                val url = audioUrl ?: error("No supported audio file found.")
+                val mediaItem = MediaItem.Builder().setUri(url).setMediaId(identifier)
+                    .setMediaMetadata(
+                        androidx.media3.common.MediaMetadata.Builder().setTitle(title).build()
+                    ).build()
+                player?.setMediaItem(mediaItem)
+                player?.prepare()
+                player?.play()
+                status.text = "Playing: $title"
+            } catch (e: Exception) {
+                status.text = "Playback error: ${e.message}"
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        scope.cancel()
+        super.onDestroy()
+    }
+}
