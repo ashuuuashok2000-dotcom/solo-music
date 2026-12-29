@@ -1,10 +1,13 @@
 package com.solo.music
 
 import android.content.ComponentName
+import android.content.res.ColorStateList
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
 import android.view.inputmethod.EditorInfo
 import android.widget.*
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
@@ -17,6 +20,16 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.net.URLEncoder
 
+private data class SoloTheme(
+    val name: String,
+    val background: Int,
+    val surface: Int,
+    val text: Int,
+    val muted: Int,
+    val accent: Int,
+    val dark: Boolean
+)
+
 class MainActivity : AppCompatActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val http = OkHttpClient()
@@ -24,36 +37,69 @@ class MainActivity : AppCompatActivity() {
     private var player: MediaController? = null
     private lateinit var results: LinearLayout
     private lateinit var status: TextView
-    private var dark = true
+    private lateinit var root: LinearLayout
+    private lateinit var searchInput: EditText
+    private var selectedTheme = "Midnight"
+
+    private val themes = listOf(
+        SoloTheme("Midnight", 0xFF101018.toInt(), 0xFF1C1B27.toInt(), 0xFFFFFFFF.toInt(), 0xFFB8B2C7.toInt(), 0xFFB78CFF.toInt(), true),
+        SoloTheme("Ocean", 0xFF071923.toInt(), 0xFF102B38.toInt(), 0xFFEAFBFF.toInt(), 0xFF9BBBC6.toInt(), 0xFF35C8D0.toInt(), true),
+        SoloTheme("Forest", 0xFF101C16.toInt(), 0xFF1B2B21.toInt(), 0xFFF0FFF4.toInt(), 0xFFA9C2B0.toInt(), 0xFF73D69A.toInt(), true),
+        SoloTheme("Sunset", 0xFF241410.toInt(), 0xFF382019.toInt(), 0xFFFFF4ED.toInt(), 0xFFD9B7A7.toInt(), 0xFFFF9A65.toInt(), true),
+        SoloTheme("Light", 0xFFF5F3FA.toInt(), 0xFFFFFFFF.toInt(), 0xFF17131F.toInt(), 0xFF716B7A.toInt(), 0xFF7952B8.toInt(), false)
+    )
+    private val theme: SoloTheme
+        get() = themes.firstOrNull { it.name == selectedTheme } ?: themes[0]
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        selectedTheme = getSharedPreferences("solo_settings", MODE_PRIVATE)
+            .getString("theme", "Midnight") ?: "Midnight"
         buildUi()
         connectPlayer()
     }
 
     private fun buildUi() {
-        val root = LinearLayout(this).apply {
+        val t = theme
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(22, 28, 22, 16)
-            setBackgroundColor(if (dark) 0xFF101018.toInt() else 0xFFF5F3FA.toInt())
+            setBackgroundColor(t.background)
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(this).apply {
             text = "SOLO MUSIC"
             textSize = 25f
-            setTextColor(if (dark) 0xFFFFFFFF.toInt() else 0xFF17131F.toInt())
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(t.text)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
+        val themeButton = Button(this).apply {
+            text = "THEME"
+            setTextColor(t.text)
+            backgroundTintList = ColorStateList.valueOf(t.surface)
+            setOnClickListener { showThemePicker() }
+        }
+        header.addView(title)
+        header.addView(themeButton)
+
         val subtitle = TextView(this).apply {
-            text = "Discover open music"
+            text = "Your music. Your colours. Your control."
             textSize = 14f
-            setTextColor(0xFFB8B2C7.toInt())
+            setTextColor(t.muted)
+            setPadding(0, 4, 0, 18)
         }
-        val search = EditText(this).apply {
+        searchInput = EditText(this).apply {
             hint = "Search songs or artists"
             setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEARCH
-            setTextColor(if (dark) 0xFFFFFFFF.toInt() else 0xFF17131F.toInt())
-            setHintTextColor(0xFF9993A5.toInt())
+            setTextColor(t.text)
+            setHintTextColor(t.muted)
+            backgroundTintList = ColorStateList.valueOf(t.accent)
             setOnEditorActionListener { _, action, _ ->
                 if (action == EditorInfo.IME_ACTION_SEARCH) {
                     searchArchive(text.toString())
@@ -61,42 +107,56 @@ class MainActivity : AppCompatActivity() {
                 } else false
             }
         }
-        val searchButton = Button(this).apply {
-            text = "SEARCH"
-            setOnClickListener { searchArchive(search.text.toString()) }
-        }
-        val themeButton = Button(this).apply {
-            text = "Toggle light / dark"
-            setOnClickListener {
-                dark = !dark
-                buildUi()
-            }
+        val searchButton = makeButton("SEARCH", t.accent, t.background) {
+            searchArchive(searchInput.text.toString())
         }
         status = TextView(this).apply {
             text = "Search Internet Archive's open audio collection."
-            setTextColor(0xFFB8B2C7.toInt())
+            setTextColor(t.muted)
             setPadding(0, 12, 0, 12)
         }
-        results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        results = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
         val scroll = ScrollView(this).apply { addView(results) }
-        root.addView(title)
+        root.addView(header)
         root.addView(subtitle)
-        root.addView(search)
+        root.addView(searchInput)
         root.addView(searchButton)
-        root.addView(themeButton)
         root.addView(status)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val controls = LinearLayout(this).apply {
             gravity = Gravity.CENTER
-            addView(Button(this@MainActivity).apply {
-                text = "PLAY / PAUSE"
-                setOnClickListener {
-                    player?.let { if (it.isPlaying) it.pause() else it.play() }
-                }
+            addView(makeButton("PLAY / PAUSE", t.surface, t.text) {
+                player?.let { if (it.isPlaying) it.pause() else it.play() }
             })
         }
         root.addView(controls)
         setContentView(root)
+    }
+
+    private fun makeButton(label: String, background: Int, foreground: Int, action: () -> Unit): Button {
+        return Button(this).apply {
+            text = label
+            setTextColor(foreground)
+            backgroundTintList = ColorStateList.valueOf(background)
+            setOnClickListener { action() }
+        }
+    }
+
+    private fun showThemePicker() {
+        val names = themes.map { it.name }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Choose your Solo theme")
+            .setSingleChoiceItems(names, themes.indexOf(theme)) { dialog, which ->
+                selectedTheme = themes[which].name
+                getSharedPreferences("solo_settings", MODE_PRIVATE)
+                    .edit().putString("theme", selectedTheme).apply()
+                dialog.dismiss()
+                buildUi()
+            }
+            .setNegativeButton("CANCEL", null)
+            .show()
     }
 
     private fun connectPlayer() {
@@ -134,9 +194,8 @@ class MainActivity : AppCompatActivity() {
                     val id = item.optString("identifier")
                     val name = item.optString("title", id)
                     val creator = item.optString("creator", "Unknown artist")
-                    val row = Button(this@MainActivity).apply {
-                        text = "$name\n$creator"
-                        setOnClickListener { playArchiveItem(id, name) }
+                    val row = makeButton("$name\n$creator", theme.surface, theme.text) {
+                        playArchiveItem(id, name)
                     }
                     results.addView(row)
                 }
