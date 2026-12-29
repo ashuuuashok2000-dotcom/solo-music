@@ -62,6 +62,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var nowPlayingArtist: TextView
     private var currentTrack: MusicTrack? = null
     private var lastSearchTracks: List<MusicTrack> = emptyList()
+    private var currentTab = "HOME"
+    private lateinit var contentHost: LinearLayout
 
     private val themes = listOf(
         SoloTheme("Midnight", 0xFF101018.toInt(), 0xFF1C1B27.toInt(), 0xFFFFFFFF.toInt(), 0xFFB8B2C7.toInt(), 0xFFB78CFF.toInt(), true),
@@ -97,130 +99,342 @@ class MainActivity : AppCompatActivity() {
         playlistStore = PlaylistStore(this)
         profileStore = LocalProfileStore(this)
         extensionStore = ExtensionStore(this)
-        buildUi()
         connectPlayer()
-        if (profileStore.hasProfile() && profileStore.profile()?.hasPassword == true) showLocalUnlock()
-        else if (!profileStore.hasProfile()) showProfileDialog()
+        if (profileStore.hasProfile() && profileStore.profile()?.hasPassword == true) showLocalUnlockScreen()
+        else if (!profileStore.hasProfile()) showOnboardingScreen()
+        else buildUi()
     }
 
     private fun buildUi() {
         val t = theme
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 22, 20, 14)
+            setPadding(dp(18), dp(12), dp(18), dp(8))
             setBackgroundColor(t.background)
         }
-
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4), 0, dp(12))
         }
-        val title = TextView(this).apply {
-            text = "solo music"
-            textSize = 28f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(t.text)
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-        }
-        val themeButton = makeButton("THEME", t.surface, t.text) { showThemePicker() }
-        val accentButton = makeButton("COLOUR", t.surface, t.text) { showAccentPicker() }
-        val playlistsButton = makeButton("LISTS", t.surface, t.text) { showPlaylists() }
-        header.addView(title)
-        header.addView(themeButton)
-        header.addView(accentButton)
-        header.addView(playlistsButton)
-        val accountActions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 8)
-        }
-        accountActions.addView(makeButton("PROFILE", t.surface, t.text) { showProfileDialog() },
-            LinearLayout.LayoutParams(0, -2, 1f))
-        accountActions.addView(makeButton("EXTENSIONS", t.surface, t.text) { showExtensions() },
-            LinearLayout.LayoutParams(0, -2, 1f))
-        accountActions.addView(makeButton("BROWSE", t.surface, t.text) { showLibraryBrowser() },
-            LinearLayout.LayoutParams(0, -2, 1f))
-
-        val subtitle = TextView(this).apply {
-            text = "YOUR SOUND. YOUR SPACE."
-            textSize = 14f
-            setTextColor(t.muted)
-            setPadding(0, 4, 0, 18)
-        }
-        searchInput = EditText(this).apply {
-            hint = "Search songs, artists..."
-            setSingleLine(true)
-            imeOptions = EditorInfo.IME_ACTION_SEARCH
-            setTextColor(t.text)
-            setHintTextColor(t.muted)
-            backgroundTintList = ColorStateList.valueOf(t.accent)
-            setOnEditorActionListener { _, action, _ ->
-                if (action == EditorInfo.IME_ACTION_SEARCH) {
-                    searchArchive(text.toString())
-                    true
-                } else false
-            }
-        }
-        val searchButton = makeButton("SEARCH", t.accent, t.background) {
-            searchArchive(searchInput.text.toString())
-        }
-        status = TextView(this).apply {
-            text = "Discover verified open-license music · FREE · NO ADS"
-            setTextColor(t.muted)
-            setPadding(0, 12, 0, 12)
-        }
-        results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(this).apply { addView(results) }
-        root.addView(header)
-        root.addView(accountActions)
-        root.addView(subtitle)
-        root.addView(searchInput)
-        root.addView(searchButton)
-        root.addView(status)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val nowPlaying = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(12, 10, 8, 10)
-            background = roundedBackground(t.surface, 18)
-        }
-        val artwork = TextView(this).apply {
-            text = "♫"; textSize = 25f; gravity = Gravity.CENTER
-            setTextColor(t.background); background = roundedBackground(t.accent, 14)
-        }
-        nowPlaying.addView(artwork, LinearLayout.LayoutParams(46, 46))
-        val trackInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(12, 0, 6, 0) }
-        nowPlayingTitle = TextView(this).apply {
-            text = "NOTHING PLAYING"; textSize = 12f
-            setTypeface(null, Typeface.BOLD); setTextColor(t.text); maxLines = 1
-        }
-        nowPlayingArtist = TextView(this).apply {
-            text = "Choose a track to start listening"; textSize = 10f
-            setTextColor(t.muted); maxLines = 1
-        }
-        trackInfo.addView(nowPlayingTitle); trackInfo.addView(nowPlayingArtist)
-        nowPlaying.addView(trackInfo, LinearLayout.LayoutParams(0, -2, 1f))
-        nowPlaying.addView(makeButton("Ⅱ", t.accent, t.background) {
-            player?.let { if (it.isPlaying) it.pause() else it.play() }
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(TextView(this).apply {
+            text = "SOLO MUSIC"; textSize = 21f; letterSpacing = 0.08f
+            setTypeface(null, Typeface.BOLD); setTextColor(t.text)
         })
-        val controls = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        shuffleButton = makeButton(shuffleLabel(), t.surface, t.text) {
-            shuffleEnabled = !shuffleEnabled; player?.shuffleModeEnabled = shuffleEnabled; refreshPlaybackLabels()
-        }
-        repeatButton = makeButton(repeatLabel(), t.surface, t.text) {
-            repeatMode = when (repeatMode) {
-                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                else -> Player.REPEAT_MODE_OFF
+        brand.addView(TextView(this).apply {
+            text = "YOUR MUSIC. YOUR WAY."; textSize = 9f
+            letterSpacing = 0.12f; setTextColor(t.muted)
+        })
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        val profile = profileStore.profile()
+        val avatar = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; setColor(t.surface); setStroke(dp(1), t.accent)
             }
-            player?.repeatMode = repeatMode; refreshPlaybackLabels()
+            clipToOutline = true
+            if (!profile?.avatarUri.isNullOrBlank()) runCatching { setImageURI(Uri.parse(profile?.avatarUri)) }
+            else { setImageResource(android.R.drawable.ic_menu_myplaces); imageTintList = ColorStateList.valueOf(t.text) }
+            contentDescription = "Open local profile"
+            setOnClickListener { showProfileDialog() }
         }
-        controls.addView(shuffleButton, LinearLayout.LayoutParams(0, -2, 1f))
-        controls.addView(repeatButton, LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(nowPlaying); root.addView(controls); refreshNowPlaying()
+        header.addView(avatar)
+        root.addView(header)
+
+        contentHost = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, 0, 1f)
+        }
+        root.addView(contentHost)
+
+        if (currentTrack != null || (player?.mediaItemCount ?: 0) > 0) {
+            val mini = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(9), dp(8), dp(9)); background = roundedBackground(t.surface, 16)
+            }
+            mini.addView(TextView(this).apply {
+                text = "♫"; textSize = 23f; gravity = Gravity.CENTER
+                setTextColor(t.background); background = roundedBackground(t.accent, 10)
+            }, LinearLayout.LayoutParams(dp(42), dp(42)))
+            val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, dp(6), 0) }
+            nowPlayingTitle = TextView(this).apply {
+                text = currentTrack?.title ?: "NOW PLAYING"; textSize = 12f
+                setTypeface(null, Typeface.BOLD); setTextColor(t.text); maxLines = 1
+            }
+            nowPlayingArtist = TextView(this).apply {
+                text = currentTrack?.creator ?: "Solo Music"; textSize = 10f
+                setTextColor(t.muted); maxLines = 1
+            }
+            info.addView(nowPlayingTitle); info.addView(nowPlayingArtist)
+            mini.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+            mini.addView(makeButton("Ⅱ", t.accent, t.background) {
+                player?.let { if (it.isPlaying) it.pause() else it.play() }
+            })
+            root.addView(mini)
+            val playback = LinearLayout(this).apply { gravity = Gravity.CENTER }
+            shuffleButton = makeButton("SHUFFLE", t.surface, t.text) {
+                shuffleEnabled = !shuffleEnabled; player?.shuffleModeEnabled = shuffleEnabled; refreshPlaybackLabels()
+            }
+            repeatButton = makeButton("REPEAT", t.surface, t.text) {
+                repeatMode = when (repeatMode) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
+                player?.repeatMode = repeatMode; refreshPlaybackLabels()
+            }
+            playback.addView(shuffleButton, LinearLayout.LayoutParams(0, -2, 1f))
+            playback.addView(repeatButton, LinearLayout.LayoutParams(0, -2, 1f))
+            root.addView(playback)
+            refreshNowPlaying(); refreshPlaybackLabels()
+        }
+
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            setPadding(0, dp(7), 0, dp(2)); background = roundedBackground(t.surface, 18)
+        }
+        listOf("HOME" to "⌂", "SEARCH" to "⌕", "LIBRARY" to "▤", "SETTINGS" to "⚙").forEach { item ->
+            nav.addView(TextView(this).apply {
+                text = item.second + "\n" + item.first.lowercase().replaceFirstChar { it.uppercase() }
+                textSize = 10f; gravity = Gravity.CENTER; setPadding(0, dp(3), 0, dp(5))
+                setTextColor(if (currentTab == item.first) t.accent else t.muted)
+                setTypeface(null, if (currentTab == item.first) Typeface.BOLD else Typeface.NORMAL)
+                setOnClickListener { currentTab = item.first; buildUi() }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        root.addView(nav)
         setContentView(root)
+        renderCurrentTab()
     }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun renderCurrentTab() {
+        contentHost.removeAllViews()
+        when (currentTab) {
+            "SEARCH" -> renderSearchTab()
+            "LIBRARY" -> renderLibraryTab()
+            "SETTINGS" -> renderSettingsTab()
+            else -> renderHomeTab()
+        }
+    }
+
+    private fun sectionTitle(label: String): TextView = TextView(this).apply {
+        text = label; textSize = 18f; setTypeface(null, Typeface.BOLD)
+        setTextColor(theme.text); setPadding(0, dp(18), 0, dp(10))
+    }
+
+    private fun addHomeCard(parent: LinearLayout, title: String, subtitle: String, actionLabel: String, action: () -> Unit) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(15), dp(16), dp(14))
+            background = roundedBackground(theme.surface, 18)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+        }
+        card.addView(TextView(this).apply {
+            text = title; textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(theme.text)
+        })
+        card.addView(TextView(this).apply {
+            text = subtitle; textSize = 12f; setTextColor(theme.muted); setPadding(0, dp(5), 0, dp(12))
+        })
+        card.addView(makeButton(actionLabel, theme.accent, theme.background, action))
+        parent.addView(card)
+    }
+
+    private fun renderHomeTab() {
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(TextView(this).apply {
+            text = "Good music, " + (profileStore.profile()?.username ?: "Listener")
+            textSize = 25f; setTypeface(null, Typeface.BOLD); setTextColor(theme.text); setPadding(0, dp(14), 0, dp(4))
+        })
+        page.addView(TextView(this).apply {
+            text = "Find something worth listening to."; textSize = 13f; setTextColor(theme.muted)
+        })
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(16), 0, dp(8)) }
+        listOf("Tamil", "Hindi", "Malayalam", "Telugu").forEach { language ->
+            chips.addView(makeButton(language, theme.surface, theme.text) {
+                currentTab = "SEARCH"; buildUi()
+                searchInput.setText(language); searchArchive(language)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        page.addView(chips)
+        addHomeCard(page, "Tamil music discovery",
+            "Tamil-first search with artist, album and related-track matching.", "EXPLORE TAMIL") {
+            currentTab = "SEARCH"; buildUi(); searchInput.setText("Tamil"); searchArchive("Tamil")
+        }
+        page.addView(sectionTitle("YOUR MUSIC"))
+        addHomeCard(page, "Playlists", "Your saved playlists stay on this device.", "OPEN PLAYLISTS") { showPlaylists() }
+        addHomeCard(page, "Albums, artists and languages", "Browse metadata from your installed music sources.", "BROWSE LIBRARY") {
+            currentTab = "LIBRARY"; buildUi()
+        }
+        addHomeCard(page, "Make Solo yours", "Choose themes, colours and extensions.", "CUSTOMIZE") {
+            currentTab = "SETTINGS"; buildUi()
+        }
+        contentHost.addView(ScrollView(this).apply { addView(page) }, LinearLayout.LayoutParams(-1, -1))
+    }
+
+    private fun renderSearchTab() {
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(TextView(this).apply {
+            text = "Search"; textSize = 25f; setTypeface(null, Typeface.BOLD)
+            setTextColor(theme.text); setPadding(0, dp(12), 0, dp(10))
+        })
+        searchInput = EditText(this).apply {
+            hint = "Songs, artists or albums"; setSingleLine(true)
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            setTextColor(theme.text); setHintTextColor(theme.muted)
+            setPadding(dp(14), dp(10), dp(14), dp(10)); background = roundedBackground(theme.surface, 14)
+            setOnEditorActionListener { _, action, _ ->
+                if (action == EditorInfo.IME_ACTION_SEARCH) { searchArchive(text.toString()); true } else false
+            }
+        }
+        page.addView(searchInput)
+        page.addView(makeButton("SEARCH MUSIC", theme.accent, theme.background) {
+            searchArchive(searchInput.text.toString())
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        status = TextView(this).apply {
+            text = "No ads. Search verified open-license music sources."
+            textSize = 11f; setTextColor(theme.muted); setPadding(0, dp(10), 0, dp(8))
+        }
+        page.addView(status)
+        results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(2), 0, dp(12)) }
+        page.addView(ScrollView(this).apply { addView(results) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        contentHost.addView(page, LinearLayout.LayoutParams(-1, -1))
+    }
+
+    private fun renderLibraryTab() {
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(TextView(this).apply {
+            text = "Your Library"; textSize = 25f; setTypeface(null, Typeface.BOLD)
+            setTextColor(theme.text); setPadding(0, dp(12), 0, dp(10))
+        })
+        status = TextView(this).apply {
+            text = "Local playlists and discovered music."; textSize = 12f; setTextColor(theme.muted)
+        }
+        page.addView(status)
+        addHomeCard(page, "Playlists", playlistStore.listPlaylists().size.toString() + " playlists saved on this phone.", "VIEW PLAYLISTS") { showPlaylists() }
+        addHomeCard(page, "Albums", "Browse albums in your current search results.", "BROWSE ALBUMS") { showAlbums() }
+        addHomeCard(page, "Artists", "Explore artists returned by your music sources.", "BROWSE ARTISTS") { showArtists() }
+        addHomeCard(page, "Languages", "Tamil first, followed by other supported languages.", "BROWSE LANGUAGES") { showLanguages() }
+        contentHost.addView(ScrollView(this).apply { addView(page) }, LinearLayout.LayoutParams(-1, -1))
+    }
+
+    private fun renderSettingsTab() {
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(TextView(this).apply {
+            text = "Settings"; textSize = 25f; setTypeface(null, Typeface.BOLD)
+            setTextColor(theme.text); setPadding(0, dp(12), 0, dp(10))
+        })
+        status = TextView(this).apply {
+            text = "Free. No ads. Profile and playlists stay on this device."
+            textSize = 12f; setTextColor(theme.muted)
+        }
+        page.addView(status)
+        addHomeCard(page, "Appearance", "Current theme: " + selectedTheme, "CHANGE THEME") { showThemePicker() }
+        addHomeCard(page, "Accent colour", "Customize Solo Music colours.", "CHANGE COLOUR") { showAccentPicker() }
+        addHomeCard(page, "Extensions", extensionStore.list().size.toString() + " installed.", "MANAGE EXTENSIONS") { showExtensions() }
+        addHomeCard(page, "Local profile", profileStore.profile()?.username ?: "No profile", "EDIT PROFILE") { showProfileDialog() }
+        contentHost.addView(ScrollView(this).apply { addView(page) }, LinearLayout.LayoutParams(-1, -1))
+    }
+
+    private fun showOnboardingScreen() {
+        val t = theme
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(28), dp(34), dp(28), dp(28))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF11131B.toInt(), 0xFF202033.toInt(), 0xFF11131B.toInt()))
+        }
+        page.addView(TextView(this).apply {
+            text = "SOLO MUSIC"; textSize = 29f; letterSpacing = 0.12f
+            setTypeface(null, Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt()); setPadding(0, dp(26), 0, dp(8))
+        })
+        page.addView(TextView(this).apply {
+            text = "Your music space starts here."; textSize = 15f
+            setTextColor(0xFFD5D3DF.toInt()); setPadding(0, 0, 0, dp(30))
+        })
+        val avatar = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(92), dp(92)).apply { bottomMargin = dp(12) }
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageResource(android.R.drawable.ic_menu_myplaces)
+            imageTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFF303044.toInt()); setStroke(dp(2), t.accent) }
+            clipToOutline = true
+        }
+        profilePreview = avatar
+        page.addView(avatar)
+        page.addView(makeButton("ADD PROFILE PHOTO", 0xFF303044.toInt(), 0xFFFFFFFF.toInt()) {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            }
+            startActivityForResult(intent, REQUEST_PROFILE_PHOTO)
+        })
+        val username = EditText(this).apply {
+            hint = "Choose a username"; setSingleLine(true); setTextColor(-1)
+            setHintTextColor(0xFFB8B5C6.toInt()); backgroundTintList = ColorStateList.valueOf(t.accent)
+        }
+        val password = EditText(this).apply {
+            hint = "Create local password (optional)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(-1); setHintTextColor(0xFFB8B5C6.toInt()); backgroundTintList = ColorStateList.valueOf(t.accent)
+        }
+        val confirm = EditText(this).apply {
+            hint = "Confirm password"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(-1); setHintTextColor(0xFFB8B5C6.toInt()); backgroundTintList = ColorStateList.valueOf(t.accent)
+        }
+        page.addView(username, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
+        page.addView(password, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        page.addView(confirm, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        page.addView(TextView(this).apply {
+            text = "LOCAL PROFILE · NO ONLINE ACCOUNT · NO ADS"; textSize = 10f
+            gravity = Gravity.CENTER; setTextColor(0xFFB8B5C6.toInt()); setPadding(0, dp(22), 0, dp(18))
+        })
+        page.addView(makeButton("CREATE PROFILE", t.accent, 0xFF11131B.toInt()) {
+            val secret = password.text.toString().toCharArray()
+            val confirmation = confirm.text.toString().toCharArray()
+            runCatching {
+                require(secret.contentEquals(confirmation)) { "Passwords do not match." }
+                profileStore.save(username.text.toString(), pendingAvatarUri, if (secret.isEmpty()) null else secret)
+            }.onSuccess {
+                secret.fill('\u0000'); confirmation.fill('\u0000'); profilePreview = null
+                currentTab = "HOME"; buildUi()
+            }.onFailure {
+                secret.fill('\u0000'); confirmation.fill('\u0000')
+                Toast.makeText(this, it.message ?: "Could not create profile.", Toast.LENGTH_LONG).show()
+            }
+        }, LinearLayout.LayoutParams(-1, dp(50)))
+        setContentView(ScrollView(this).apply { addView(page) })
+    }
+
+    private fun showLocalUnlockScreen() {
+        val t = theme
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+            setPadding(dp(30), dp(30), dp(30), dp(30)); setBackgroundColor(t.background)
+        }
+        page.addView(TextView(this).apply {
+            text = "SOLO MUSIC"; textSize = 28f; letterSpacing = 0.1f
+            setTypeface(null, Typeface.BOLD); setTextColor(t.text)
+        })
+        page.addView(TextView(this).apply {
+            text = "Welcome back, " + (profileStore.profile()?.username ?: "Listener")
+            textSize = 18f; setTextColor(t.text); setPadding(0, dp(16), 0, dp(20))
+        })
+        val input = EditText(this).apply {
+            hint = "Local password"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(t.text); setHintTextColor(t.muted)
+        }
+        page.addView(input, LinearLayout.LayoutParams(-1, -2))
+        page.addView(makeButton("UNLOCK SOLO MUSIC", t.accent, t.background) {
+            if (profileStore.verifyPassword(input.text.toString().toCharArray())) {
+                currentTab = "HOME"; buildUi()
+            } else input.error = "Incorrect password"
+        }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(18) })
+        setContentView(page)
+    }
 
     private fun showLocalUnlock() {
         val input = EditText(this).apply {
