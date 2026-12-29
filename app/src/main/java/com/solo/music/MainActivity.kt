@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.content.res.ColorStateList
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.inputmethod.EditorInfo
@@ -49,6 +50,11 @@ class MainActivity : AppCompatActivity() {
     private var selectedAccent = 0
     private var shuffleEnabled = false
     private var repeatMode = Player.REPEAT_MODE_OFF
+    private lateinit var shuffleButton: Button
+    private lateinit var repeatButton: Button
+    private lateinit var nowPlayingTitle: TextView
+    private lateinit var nowPlayingArtist: TextView
+    private var currentTrack: MusicTrack? = null
 
     private val themes = listOf(
         SoloTheme("Midnight", 0xFF101018.toInt(), 0xFF1C1B27.toInt(), 0xFFFFFFFF.toInt(), 0xFFB8B2C7.toInt(), 0xFFB78CFF.toInt(), true),
@@ -85,7 +91,7 @@ class MainActivity : AppCompatActivity() {
         val t = theme
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22, 28, 22, 16)
+            setPadding(20, 22, 20, 14)
             setBackgroundColor(t.background)
         }
 
@@ -94,8 +100,8 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(this).apply {
-            text = "SOLO MUSIC"
-            textSize = 25f
+            text = "solo music"
+            textSize = 28f
             setTypeface(null, Typeface.BOLD)
             setTextColor(t.text)
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
@@ -109,13 +115,13 @@ class MainActivity : AppCompatActivity() {
         header.addView(playlistsButton)
 
         val subtitle = TextView(this).apply {
-            text = "Your music. Your colours. Your control."
+            text = "YOUR SOUND. YOUR SPACE."
             textSize = 14f
             setTextColor(t.muted)
             setPadding(0, 4, 0, 18)
         }
         searchInput = EditText(this).apply {
-            hint = "Search songs or artists"
+            hint = "Search songs, artists..."
             setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEARCH
             setTextColor(t.text)
@@ -132,7 +138,7 @@ class MainActivity : AppCompatActivity() {
             searchArchive(searchInput.text.toString())
         }
         status = TextView(this).apply {
-            text = "Search free, verified open-license music."
+            text = "Discover verified open-license music · FREE · NO ADS"
             setTextColor(t.muted)
             setPadding(0, 12, 0, 12)
         }
@@ -144,27 +150,46 @@ class MainActivity : AppCompatActivity() {
         root.addView(searchButton)
         root.addView(status)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val controls = LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            addView(makeButton("PLAY / PAUSE", t.surface, t.text) {
-                player?.let { if (it.isPlaying) it.pause() else it.play() }
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(makeButton(shuffleLabel(), t.surface, t.text) {
-                shuffleEnabled = !shuffleEnabled
-                player?.shuffleModeEnabled = shuffleEnabled
-                buildUi()
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(makeButton(repeatLabel(), t.surface, t.text) {
-                repeatMode = when (repeatMode) {
-                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                    else -> Player.REPEAT_MODE_OFF
-                }
-                player?.repeatMode = repeatMode
-                buildUi()
-            }, LinearLayout.LayoutParams(0, -2, 1f))
+        val nowPlaying = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(12, 10, 8, 10)
+            background = roundedBackground(t.surface, 18)
         }
-        root.addView(controls)
+        val artwork = TextView(this).apply {
+            text = "♫"; textSize = 25f; gravity = Gravity.CENTER
+            setTextColor(t.background); background = roundedBackground(t.accent, 14)
+        }
+        nowPlaying.addView(artwork, LinearLayout.LayoutParams(46, 46))
+        val trackInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(12, 0, 6, 0) }
+        nowPlayingTitle = TextView(this).apply {
+            text = "NOTHING PLAYING"; textSize = 12f
+            setTypeface(null, Typeface.BOLD); setTextColor(t.text); maxLines = 1
+        }
+        nowPlayingArtist = TextView(this).apply {
+            text = "Choose a track to start listening"; textSize = 10f
+            setTextColor(t.muted); maxLines = 1
+        }
+        trackInfo.addView(nowPlayingTitle); trackInfo.addView(nowPlayingArtist)
+        nowPlaying.addView(trackInfo, LinearLayout.LayoutParams(0, -2, 1f))
+        nowPlaying.addView(makeButton("Ⅱ", t.accent, t.background) {
+            player?.let { if (it.isPlaying) it.pause() else it.play() }
+        })
+        val controls = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        shuffleButton = makeButton(shuffleLabel(), t.surface, t.text) {
+            shuffleEnabled = !shuffleEnabled; player?.shuffleModeEnabled = shuffleEnabled; refreshPlaybackLabels()
+        }
+        repeatButton = makeButton(repeatLabel(), t.surface, t.text) {
+            repeatMode = when (repeatMode) {
+                Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                else -> Player.REPEAT_MODE_OFF
+            }
+            player?.repeatMode = repeatMode; refreshPlaybackLabels()
+        }
+        controls.addView(shuffleButton, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(repeatButton, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(nowPlaying); root.addView(controls); refreshNowPlaying()
         setContentView(root)
     }
 
@@ -179,10 +204,35 @@ class MainActivity : AppCompatActivity() {
     private fun makeButton(label: String, background: Int, foreground: Int, action: () -> Unit): Button {
         return Button(this).apply {
             text = label
+            textSize = 10f
+            isAllCaps = false
+            minHeight = (38 * resources.displayMetrics.density).toInt()
+            setPadding(8, 0, 8, 0)
             setTextColor(foreground)
             backgroundTintList = ColorStateList.valueOf(background)
             setOnClickListener { action() }
         }
+    }
+
+    private fun roundedBackground(color: Int, radiusDp: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radiusDp * resources.displayMetrics.density
+        }
+
+    private fun refreshPlaybackLabels() {
+        if (!::shuffleButton.isInitialized || !::repeatButton.isInitialized) return
+        shuffleButton.text = shuffleLabel()
+        repeatButton.text = repeatLabel()
+        shuffleButton.setTextColor(if (shuffleEnabled) theme.accent else theme.text)
+        repeatButton.setTextColor(if (repeatMode != Player.REPEAT_MODE_OFF) theme.accent else theme.text)
+    }
+
+    private fun refreshNowPlaying() {
+        if (!::nowPlayingTitle.isInitialized || !::nowPlayingArtist.isInitialized) return
+        val track = currentTrack
+        nowPlayingTitle.text = track?.title ?: "NOTHING PLAYING"
+        nowPlayingArtist.text = track?.let { it.creator + " · " + it.source } ?: "Choose a track to start listening"
     }
 
     private fun showThemePicker() {
@@ -244,7 +294,11 @@ class MainActivity : AppCompatActivity() {
                 for (track in tracks) {
                     val card = LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.VERTICAL
-                        setPadding(0, 8, 0, 12)
+                        setPadding(14, 14, 14, 12)
+                        background = roundedBackground(theme.surface, 18)
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                            bottomMargin = (10 * resources.displayMetrics.density).toInt()
+                        }
                     }
                     val title = TextView(this@MainActivity).apply {
                         text = track.title
@@ -320,7 +374,10 @@ class MainActivity : AppCompatActivity() {
         activePlayer.setMediaItem(mediaItem(track))
         activePlayer.prepare()
         activePlayer.play()
-        status.text = "Playing: ${track.title}\\n${track.source} · ${track.license}"
+        currentTrack = track
+        refreshNowPlaying()
+        refreshPlaybackLabels()
+        status.text = "Now playing · ${track.title}"
     }
 
     private fun playPlaylist(tracks: List<MusicTrack>, startIndex: Int = 0) {
@@ -333,6 +390,8 @@ class MainActivity : AppCompatActivity() {
         activePlayer.repeatMode = repeatMode
         activePlayer.prepare()
         activePlayer.play()
+        currentTrack = tracks[safeStartIndex]
+        refreshNowPlaying()
         status.text = "Playing playlist · ${tracks.size} songs"
     }
 
