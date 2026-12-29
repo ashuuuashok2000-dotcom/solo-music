@@ -350,7 +350,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 }.setNegativeButton("CANCEL", null).show()
             }
-            .setPositiveButton("ADD / IMPORT", null)
+            .setPositiveButton("IMPORT FILE", null)
+            .setNeutralButton("CREATE JSON", null)
             .setNegativeButton("CLOSE", null)
             .create()
         dialog.setOnShowListener {
@@ -362,11 +363,121 @@ class MainActivity : AppCompatActivity() {
                 startActivityForResult(intent, REQUEST_EXTENSION_IMPORT)
                 dialog.dismiss()
             }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                dialog.dismiss()
+                AlertDialog.Builder(this)
+                    .setTitle("Choose extension type")
+                    .setItems(arrayOf("Music catalog", "Theme pack", "Licensed lyrics")) { _, type ->
+                        showCreateExtensionEditor(type)
+                    }
+                    .setNegativeButton("CANCEL", null)
+                    .show()
+            }
         }
         if (installed.isEmpty()) {
             dialog.setMessage("No extensions installed yet. Import a Solo extension JSON manifest.")
         }
         dialog.show()
+    }
+
+
+    private fun showCreateExtensionEditor(typeIndex: Int) {
+        val type = when (typeIndex) {
+            0 -> "catalog"
+            1 -> "theme"
+            else -> "lyrics"
+        }
+        val template = when (type) {
+            "catalog" -> """{
+  "manifestVersion": 1,
+  "id": "my.custom.catalog",
+  "name": "My Music Catalog",
+  "version": "1.0.0",
+  "type": "catalog",
+  "description": "My permitted open-license music API.",
+  "license": "MIT",
+  "permissions": ["network_provider"],
+  "catalog": {
+    "endpoint": "https://catalog.example.org/api/search",
+    "queryParam": "q",
+    "resultsKey": "results",
+    "fields": {
+      "id": "id",
+      "title": "title",
+      "creator": "artist",
+      "audioUrl": "audio_url",
+      "license": "license",
+      "licenseUrl": "license_url",
+      "landingUrl": "page_url",
+      "album": "album",
+      "language": "language",
+      "searchAliases": "aliases",
+      "tags": "tags"
+    }
+  }
+}"""
+            "lyrics" -> """{
+  "manifestVersion": 1,
+  "id": "my.custom.openlyrics",
+  "name": "My Licensed Lyrics",
+  "version": "1.0.0",
+  "type": "lyrics",
+  "description": "Lyrics provider with explicit reuse licensing.",
+  "license": "MIT",
+  "permissions": ["network_provider"],
+  "lyrics": {
+    "endpoint": "https://lyrics.example.org/api/search",
+    "queryParam": "q",
+    "fields": {
+      "lyrics": "lyrics",
+      "license": "license",
+      "licenseUrl": "license_url"
+    }
+  }
+}"""
+            else -> """{
+  "manifestVersion": 1,
+  "id": "my.custom.theme",
+  "name": "My Theme",
+  "version": "1.0.0",
+  "type": "theme",
+  "description": "A custom Solo Music theme.",
+  "license": "CC0-1.0",
+  "permissions": [],
+  "theme": {
+    "background": "#101018",
+    "surface": "#1C1B27",
+    "text": "#FFFFFF",
+    "muted": "#B8B2C7",
+    "accent": "#B78CFF"
+  }
+}"""
+        }
+        val input = EditText(this).apply {
+            setText(template)
+            setTextColor(theme.text)
+            setHintTextColor(theme.muted)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            minLines = 10
+            maxLines = 16
+            gravity = Gravity.TOP
+            setPadding(16, 12, 16, 12)
+            typeface = Typeface.MONOSPACE
+        }
+        val scroll = ScrollView(this).apply { addView(input) }
+        AlertDialog.Builder(this)
+            .setTitle("Create $type extension")
+            .setMessage("Edit the JSON manifest. Replace example.org with an API you are authorized to use. Network access stays blocked until you approve it.")
+            .setView(scroll)
+            .setPositiveButton("INSTALL") { _, _ ->
+                runCatching { extensionStore.installManifest(input.text.toString()) }
+                    .onSuccess { status.text = "Created ${it.name}. Review its permissions in EXTENSIONS." }
+                    .onFailure { status.text = it.message ?: "Invalid extension manifest." }
+            }
+            .setNegativeButton("CANCEL", null)
+            .show()
     }
 
     private fun shuffleLabel(): String = if (shuffleEnabled) "SHUFFLE: ON" else "SHUFFLE: OFF"
