@@ -1765,7 +1765,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun openYouTubeSearch(rawQuery: String) {
         val query = rawQuery.trim()
-            .replace(Regex("^(play|search|find|listen to)\\s+", RegexOption.IGNORE_CASE))
+            .replace(Regex("^(play|search|find|listen to)\\s+", RegexOption.IGNORE_CASE), "")
             .replace(Regex("\\s+"), " ")
             .take(120)
         if (query.isBlank()) {
