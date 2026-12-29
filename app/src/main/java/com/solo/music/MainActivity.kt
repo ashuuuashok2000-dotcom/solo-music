@@ -439,9 +439,6 @@ class MainActivity : AppCompatActivity() {
                 playTrack(tracks[index])
             }
             .setPositiveButton("PLAY ALBUM") { _, _ -> playPlaylist(tracks) }
-            .setNeutralButton("ADD TRACKS TO PLAYLIST") { _, _ ->
-                tracks.forEach { track -> runCatching { addTrackToPlaylist(track) } }
-            }
             .setNegativeButton("CLOSE", null)
             .show()
     }
