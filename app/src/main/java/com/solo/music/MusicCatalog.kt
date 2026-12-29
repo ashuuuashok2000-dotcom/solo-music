@@ -7,6 +7,7 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class MusicTrack(
     val id: String,
@@ -74,104 +75,110 @@ class MusicCatalog {
         return tracks
     }
 
-    fun searchInternetArchive(query: String): List<MusicTrack> {
-        val cleanQuery = query.trim().take(120)
-        if (cleanQuery.isBlank()) return emptyList()
+    suspend fun searchInternetArchive(query: String): List<MusicTrack> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val cleanQuery = query.trim().take(120)
+            if (cleanQuery.isBlank()) return@withContext emptyList()
 
-        // Build the Lucene query as one URL parameter. Encoding the query fragments
-        // manually can corrupt quotes, plus signs and non-Latin search terms.
-        val luceneQuery = "mediatype:audio AND (title:\"$cleanQuery\" OR creator:\"$cleanQuery\")"
-        val searchUrl = okhttp3.HttpUrl.Builder()
-            .scheme("https")
-            .host("archive.org")
-            .addPathSegments("advancedsearch.php")
-            .addQueryParameter("q", luceneQuery)
-            .addQueryParameter("fl[]", "identifier")
-            .addQueryParameter("fl[]", "title")
-            .addQueryParameter("fl[]", "creator")
-            .addQueryParameter("fl[]", "licenseurl")
-            .addQueryParameter("fl[]", "rights")
-            .addQueryParameter("rows", "40")
-            .addQueryParameter("page", "1")
-            .addQueryParameter("output", "json")
-            .build()
+            val tokens = cleanQuery.split(Regex("\\s+"))
+                .map { it.replace(Regex("[^\\p{L}\\p{N}]"), "") }
+                .filter { it.length > 1 }.distinct().take(6)
+            val tokenClause = if (tokens.isEmpty()) "" else {
+                val joined = tokens.joinToString(" AND ") { "\"$it\"" }
+                " OR title:($joined) OR creator:($joined) OR subject:($joined)"
+            }
+            val luceneQuery = "mediatype:audio AND (title:\"$cleanQuery\" OR creator:\"$cleanQuery\"$tokenClause)"
+            val searchUrl = okhttp3.HttpUrl.Builder()
+                .scheme("https").host("archive.org")
+                .addPathSegments("advancedsearch.php")
+                .addQueryParameter("q", luceneQuery)
+                .addQueryParameter("fl[]", "identifier")
+                .addQueryParameter("fl[]", "title")
+                .addQueryParameter("fl[]", "creator")
+                .addQueryParameter("fl[]", "licenseurl")
+                .addQueryParameter("fl[]", "rights")
+                .addQueryParameter("rows", "30")
+                .addQueryParameter("page", "1")
+                .addQueryParameter("output", "json")
+                .build()
 
-        val json = JSONObject(get(searchUrl.toString()))
-        val docs = json.optJSONObject("response")?.optJSONArray("docs") ?: return emptyList()
-        val candidates = mutableListOf<JSONObject>()
-        for (i in 0 until docs.length()) {
-            val item = docs.optJSONObject(i) ?: continue
-            val identifier = item.optString("identifier").trim()
-            val licenseUrl = item.optString("licenseurl").lowercase()
-            val rights = item.optString("rights").lowercase()
-            if (identifier.isBlank()) continue
-            val reusable = rights.contains("public domain") ||
-                licenseUrl.contains("creativecommons.org/licenses/by/") ||
-                licenseUrl.contains("creativecommons.org/licenses/by-sa/") ||
-                licenseUrl.contains("creativecommons.org/publicdomain/zero/") ||
-                licenseUrl.contains("creativecommons.org/publicdomain/mark/")
-            if (reusable) candidates += item
-            if (candidates.size >= 12) break
-        }
+            val json = JSONObject(get(searchUrl.toString()))
+            val docs = json.optJSONObject("response")?.optJSONArray("docs") ?: return@withContext emptyList()
+            val candidates = mutableListOf<JSONObject>()
+            for (i in 0 until docs.length()) {
+                val item = docs.optJSONObject(i) ?: continue
+                val identifier = item.optString("identifier").trim()
+                val licenseUrl = item.optString("licenseurl").lowercase()
+                val rights = item.optString("rights").lowercase()
+                val reusable = rights.contains("public domain") ||
+                    licenseUrl.contains("creativecommons.org/licenses/by/") ||
+                    licenseUrl.contains("creativecommons.org/licenses/by-sa/") ||
+                    licenseUrl.contains("creativecommons.org/publicdomain/zero/") ||
+                    licenseUrl.contains("creativecommons.org/publicdomain/mark/")
+                if (identifier.isNotBlank() && reusable) candidates += item
+                if (candidates.size >= 10) break
+            }
 
-        val tracks = mutableListOf<MusicTrack>()
-        for (item in candidates) {
-            val identifier = item.optString("identifier").trim()
-            try {
-                val metadata = JSONObject(get("https://archive.org/metadata/$identifier"))
-                val meta = metadata.optJSONObject("metadata") ?: continue
-                val licenseUrl = meta.optString("licenseurl").ifBlank {
-                    meta.optString("license_url").ifBlank { item.optString("licenseurl") }
-                }
-                val rights = meta.optString("rights")
-                val licenseText = meta.optString("license").ifBlank { rights }
-                val normalized = licenseUrl.lowercase()
-                val rightsLower = rights.lowercase()
-                val isOpenLicense = normalized.contains("creativecommons.org/licenses/by/") ||
-                    normalized.contains("creativecommons.org/licenses/by-sa/") ||
-                    normalized.contains("creativecommons.org/publicdomain/zero/") ||
-                    normalized.contains("creativecommons.org/publicdomain/mark/") ||
-                    rightsLower.contains("public domain")
-                if (!isOpenLicense) continue
+            coroutineScope {
+                candidates.map { item ->
+                    async {
+                        withTimeoutOrNull(16_000) {
+                            runCatching {
+                                val identifier = item.optString("identifier").trim()
+                                val metadata = JSONObject(get("https://archive.org/metadata/$identifier"))
+                                val meta = metadata.optJSONObject("metadata") ?: return@runCatching null
+                                val licenseUrl = meta.optString("licenseurl").ifBlank {
+                                    meta.optString("license_url").ifBlank { item.optString("licenseurl") }
+                                }
+                                val rights = meta.optString("rights")
+                                val licenseText = meta.optString("license").ifBlank { rights }
+                                val normalized = licenseUrl.lowercase()
+                                val rightsLower = rights.lowercase()
+                                val isOpenLicense = normalized.contains("creativecommons.org/licenses/by/") ||
+                                    normalized.contains("creativecommons.org/licenses/by-sa/") ||
+                                    normalized.contains("creativecommons.org/publicdomain/zero/") ||
+                                    normalized.contains("creativecommons.org/publicdomain/mark/") ||
+                                    rightsLower.contains("public domain")
+                                if (!isOpenLicense) return@runCatching null
 
-                val files = metadata.optJSONArray("files") ?: continue
-                var audioUrl: String? = null
-                for (j in 0 until files.length()) {
-                    val file = files.optJSONObject(j) ?: continue
-                    val name = file.optString("name")
-                    val format = file.optString("format").lowercase()
-                    val supported = format.contains("mp3") || format.contains("ogg") ||
-                        format.contains("mpeg") || format.contains("flac") ||
-                        name.endsWith(".mp3", true) || name.endsWith(".ogg", true) ||
-                        name.endsWith(".m4a", true) || name.endsWith(".opus", true) ||
-                        name.endsWith(".flac", true)
-                    if (supported && name.isNotBlank() && !name.contains("__ia_thumb")) {
-                        val encodedName = URLEncoder.encode(name, "UTF-8").replace("+", "%20")
-                        audioUrl = "https://archive.org/download/$identifier/$encodedName"
-                        break
+                                val files = metadata.optJSONArray("files") ?: return@runCatching null
+                                var audioUrl: String? = null
+                                for (j in 0 until files.length()) {
+                                    val file = files.optJSONObject(j) ?: continue
+                                    val name = file.optString("name")
+                                    val format = file.optString("format").lowercase()
+                                    val supported = format.contains("mp3") || format.contains("ogg") ||
+                                        format.contains("mpeg") || format.contains("flac") ||
+                                        name.endsWith(".mp3", true) || name.endsWith(".ogg", true) ||
+                                        name.endsWith(".m4a", true) || name.endsWith(".opus", true) ||
+                                        name.endsWith(".flac", true)
+                                    if (supported && name.isNotBlank() && !name.contains("__ia_thumb")) {
+                                        val encodedName = URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+                                        audioUrl = "https://archive.org/download/$identifier/$encodedName"
+                                        break
+                                    }
+                                }
+                                val playableUrl = audioUrl ?: return@runCatching null
+                                MusicTrack(
+                                    id = "archive:$identifier",
+                                    title = item.optString("title").ifBlank { identifier },
+                                    creator = item.optString("creator").ifBlank { "Unknown creator" },
+                                    audioUrl = playableUrl,
+                                    source = "Internet Archive",
+                                    license = licenseText.ifBlank { "Verified open license" },
+                                    licenseUrl = licenseUrl,
+                                    landingUrl = "https://archive.org/details/$identifier",
+                                    album = meta.optString("album"),
+                                    language = meta.optString("language"),
+                                    searchAliases = meta.optString("title"),
+                                    tags = meta.optString("subject")
+                                )
+                            }.getOrNull()
+                        }
                     }
-                }
-                val playableUrl = audioUrl ?: continue
-                tracks += MusicTrack(
-                    id = "archive:$identifier",
-                    title = item.optString("title").ifBlank { identifier },
-                    creator = item.optString("creator").ifBlank { "Unknown creator" },
-                    audioUrl = playableUrl,
-                    source = "Internet Archive",
-                    license = licenseText.ifBlank { "Verified open license" },
-                    licenseUrl = licenseUrl,
-                    landingUrl = "https://archive.org/details/$identifier",
-                    album = meta.optString("album"),
-                    language = meta.optString("language"),
-                    searchAliases = meta.optString("title"),
-                    tags = meta.optString("subject")
-                )
-            } catch (_: Exception) {
-                // Keep other search results when one Archive item is unavailable.
+                }.awaitAll().filterNotNull()
             }
         }
-        return tracks
-    }
 
     fun searchWikimediaCommons(query: String): List<MusicTrack> {
         val encoded = URLEncoder.encode(query, "UTF-8").replace("+", "%20")
