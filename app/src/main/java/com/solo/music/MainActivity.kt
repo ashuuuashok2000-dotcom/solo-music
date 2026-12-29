@@ -1,6 +1,8 @@
 package com.solo.music
 
 import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.os.Bundle
@@ -226,12 +228,25 @@ class MainActivity : AppCompatActivity() {
                         setTextColor(theme.muted)
                         setPadding(0, 3, 0, 4)
                     }
+                    val actions = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
                     val play = makeButton("PLAY", theme.accent, theme.background) {
                         playTrack(track)
                     }
+                    val source = makeButton("SOURCE", theme.surface, theme.text) {
+                        openExternalLink("Source", track.landingUrl)
+                    }
+                    val license = makeButton("LICENSE", theme.surface, theme.text) {
+                        openExternalLink("License", track.licenseUrl)
+                    }
+                    actions.addView(play, LinearLayout.LayoutParams(0, -2, 1f))
+                    actions.addView(source, LinearLayout.LayoutParams(0, -2, 1f))
+                    actions.addView(license, LinearLayout.LayoutParams(0, -2, 1f))
                     card.addView(title)
                     card.addView(details)
-                    card.addView(play)
+                    card.addView(actions)
                     results.addView(card)
                 }
                 if (errors.isNotEmpty()) {
@@ -240,6 +255,19 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 status.text = "Search error: ${e.message ?: "Unknown error"}"
             }
+        }
+    }
+
+    private fun openExternalLink(label: String, value: String) {
+        val uri = runCatching { Uri.parse(value) }.getOrNull()
+        if (uri == null || uri.scheme != "https" || uri.host.isNullOrBlank()) {
+            status.text = "$label link is unavailable."
+            return
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+        } catch (_: Exception) {
+            status.text = "No browser available to open $label link."
         }
     }
 
