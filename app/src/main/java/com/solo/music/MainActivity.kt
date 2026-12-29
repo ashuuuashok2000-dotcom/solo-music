@@ -33,6 +33,7 @@ private data class SoloTheme(
 class MainActivity : AppCompatActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val http = OkHttpClient()
+    private val catalog = MusicCatalog()
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var player: MediaController? = null
     private lateinit var results: LinearLayout
@@ -197,76 +198,73 @@ class MainActivity : AppCompatActivity() {
             status.text = "Type a song or artist name first."
             return
         }
-        status.text = "Searching open audio..."
+        status.text = "Searching open-license music sources..."
         results.removeAllViews()
         scope.launch {
             try {
-                val encoded = URLEncoder.encode(query, "UTF-8")
-                val request = Request.Builder()
-                    .url("https://archive.org/advancedsearch.php?q=mediatype%3Aaudio%20AND%20($encoded)&fl[]=identifier,title,creator&rows=20&page=1&output=json")
-                    .build()
-                val body = withContext(Dispatchers.IO) {
-                    http.newCall(request).execute().use { response ->
-                        if (!response.isSuccessful) error("Search failed: ${response.code}")
-                        response.body?.string() ?: error("Empty response")
-                    }
+                val (tracks, errors) = catalog.search(query)
+                results.removeAllViews()
+                status.text = if (tracks.isEmpty()) {
+                    "No verified open-license tracks found. " + errors.joinToString(" · ")
+                } else {
+                    "Found ${tracks.size} verified open-license tracks from Openverse and Internet Archive."
                 }
-                val docs = JSONObject(body).getJSONObject("response").getJSONArray("docs")
-                status.text = "Found ${docs.length()} open-audio results."
-                for (i in 0 until docs.length()) {
-                    val item = docs.getJSONObject(i)
-                    val id = item.optString("identifier")
-                    val name = item.optString("title", id)
-                    val creator = item.optString("creator", "Unknown artist")
-                    val row = makeButton("$name\n$creator", theme.surface, theme.text) {
-                        playArchiveItem(id, name)
+                for (track in tracks) {
+                    val card = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(0, 8, 0, 12)
                     }
-                    results.addView(row)
+                    val title = TextView(this@MainActivity).apply {
+                        text = track.title
+                        textSize = 16f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(theme.text)
+                    }
+                    val details = TextView(this@MainActivity).apply {
+                        text = "${track.creator}\n${track.source}\nLicense: ${track.license}"
+                        textSize = 12f
+                        setTextColor(theme.muted)
+                        setPadding(0, 3, 0, 4)
+                    }
+                    val play = makeButton("PLAY", theme.accent, theme.background) {
+                        playTrack(track)
+                    }
+                    card.addView(title)
+                    card.addView(details)
+                    card.addView(play)
+                    results.addView(card)
+                }
+                if (errors.isNotEmpty()) {
+                    status.text = status.text.toString() + "\nSome sources unavailable: " + errors.joinToString(" · ")
                 }
             } catch (e: Exception) {
-                status.text = "Search error: ${e.message}"
+                status.text = "Search error: ${e.message ?: "Unknown error"}"
             }
         }
     }
 
-    private fun playArchiveItem(identifier: String, title: String) {
-        status.text = "Loading $title..."
-        scope.launch {
-            try {
-                val request = Request.Builder()
-                    .url("https://archive.org/metadata/$identifier")
-                    .build()
-                val body = withContext(Dispatchers.IO) {
-                    http.newCall(request).execute().use { response ->
-                        if (!response.isSuccessful) error("Metadata failed: ${response.code}")
-                        response.body?.string() ?: error("Empty metadata")
-                    }
-                }
-                val files = JSONObject(body).getJSONArray("files")
-                var audioUrl: String? = null
-                for (i in 0 until files.length()) {
-                    val file = files.getJSONObject(i)
-                    val name = file.optString("name")
-                    val format = file.optString("format").lowercase()
-                    if (format.contains("mp3") || name.endsWith(".mp3", true) ||
-                        name.endsWith(".ogg", true) || name.endsWith(".m4a", true)) {
-                        audioUrl = "https://archive.org/download/$identifier/${URLEncoder.encode(name, "UTF-8").replace("+", "%20")}"
-                        break
-                    }
-                }
-                val url = audioUrl ?: error("No supported audio file found.")
-                val mediaItem = MediaItem.Builder().setUri(url).setMediaId(identifier)
-                    .setMediaMetadata(
-                        androidx.media3.common.MediaMetadata.Builder().setTitle(title).build()
-                    ).build()
-                player?.setMediaItem(mediaItem)
-                player?.prepare()
-                player?.play()
-                status.text = "Playing: $title"
-            } catch (e: Exception) {
-                status.text = "Playback error: ${e.message}"
-            }
+    private fun playTrack(track: MusicTrack) {
+        val activePlayer = player
+        if (activePlayer == null) {
+            status.text = "Player is still starting. Try again in a moment."
+            return
         }
+        status.text = "Loading: ${track.title}"
+        val mediaItem = MediaItem.Builder()
+            .setUri(track.audioUrl)
+            .setMediaId(track.id)
+            .setMediaMetadata(
+                androidx.media3.common.MediaMetadata.Builder()
+                    .setTitle(track.title)
+                    .setArtist(track.creator)
+                    .setAlbumTitle(track.source)
+                    .build()
+            )
+            .build()
+        activePlayer.setMediaItem(mediaItem)
+        activePlayer.prepare()
+        activePlayer.play()
+        status.text = "Playing: ${track.title}\n${track.source} · ${track.license}"
     }
 
     override fun onDestroy() {
