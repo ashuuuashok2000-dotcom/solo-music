@@ -1,5 +1,5 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="#FFEFEFEF" />
+    <item android:drawable="@color/launcher_background" />
     <item
         android:width="180dp"
         android:height="180dp"
