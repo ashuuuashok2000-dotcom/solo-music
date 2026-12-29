@@ -44,7 +44,7 @@ class MusicCatalog {
 
     fun searchOpenverse(query: String): List<MusicTrack> {
         val encoded = URLEncoder.encode(query, "UTF-8")
-        val json = JSONObject(get("https://api.openverse.org/v1/audio/?q=$encoded&page_size=20&mature=false"))
+        val json = JSONObject(get("https://api.openverse.org/v1/audio/?q=$encoded&page_size=20&mature=false&category=music"))
         val items = json.optJSONArray("results") ?: return emptyList()
         val tracks = mutableListOf<MusicTrack>()
         for (i in 0 until items.length()) {
