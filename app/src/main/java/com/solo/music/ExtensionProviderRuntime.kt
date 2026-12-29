@@ -1,6 +1,6 @@
 package com.solo.music
 
-import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -27,8 +27,9 @@ class ExtensionProviderRuntime {
     suspend fun searchCatalogs(query: String, extensions: List<SoloExtension>): Pair<List<MusicTrack>, List<String>> =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             kotlinx.coroutines.coroutineScope {
+                val providerScope = this
                 val tasks = extensions.map { extension ->
-                    async {
+                    providerScope.async {
                         extension.name to runCatching { searchOne(query, extension) }
                     }
                 }
@@ -101,16 +102,16 @@ class ExtensionProviderRuntime {
 
     private fun requestJson(config: JSONObject, query: String): JSONObject {
         val endpoint = config.getString("endpoint")
-        val parsed = HttpUrl.parse(endpoint) ?: error("Invalid provider endpoint.")
-        require(parsed.isHttps && !isPrivateHost(parsed.host())) { "Only public HTTPS provider endpoints are allowed." }
+        val parsed = endpoint.toHttpUrlOrNull() ?: error("Invalid provider endpoint.")
+        require(parsed.isHttps && !isPrivateHost(parsed.host)) { "Only public HTTPS provider endpoints are allowed." }
         val queryParam = config.optString("queryParam", "q")
         val url = parsed.newBuilder().addQueryParameter(queryParam, query.take(160)).build()
         val request = Request.Builder().url(url).header("Accept", "application/json")
             .header("User-Agent", "SoloMusic/1.0").get().build()
         return client.newCall(request).execute().use { response ->
             require(response.code in 200..299) { "Provider HTTP ${response.code}." }
-            require(response.request.url.host() == parsed.host()) { "Provider redirect host changed." }
-            val body = response.body()?.string() ?: error("Empty provider response.")
+            require(response.request.url.host == parsed.host()) { "Provider redirect host changed." }
+            val body = response.body?.string() ?: error("Empty provider response.")
             require(body.length <= 1_500_000) { "Provider response is too large." }
             JSONObject(body)
         }
@@ -137,8 +138,8 @@ class ExtensionProviderRuntime {
     }
 
     private fun isHttps(value: String): Boolean {
-        val url = HttpUrl.parse(value) ?: return false
-        return url.isHttps && !isPrivateHost(url.host())
+        val url = value.toHttpUrlOrNull() ?: return false
+        return url.isHttps && !isPrivateHost(url.host)
     }
 
     private fun isPrivateHost(host: String): Boolean {
