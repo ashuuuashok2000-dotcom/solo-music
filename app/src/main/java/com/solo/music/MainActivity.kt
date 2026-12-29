@@ -675,7 +675,7 @@ class MainActivity : AppCompatActivity() {
                     elevation = dp(5).toFloat()
                 } else if (active) {
                     background = GradientDrawable().apply {
-                        setColor(0x337FFFFFF); cornerRadius = dp(22).toFloat()
+                        setColor(0x337FFFFF); cornerRadius = dp(22).toFloat()
                     }
                 }
                 setOnClickListener { action() }
